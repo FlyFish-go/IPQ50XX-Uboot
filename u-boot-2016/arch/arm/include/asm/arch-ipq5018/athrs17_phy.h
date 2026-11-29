@@ -601,7 +601,7 @@
 int athrs17_init_switch(void);
 void athrs17_reg_init(ipq_gmac_board_cfg_t *gmac_cfg);
 void athrs17_reg_init_lan(ipq_gmac_board_cfg_t *gmac_cfg);
-void athrs17_vlan_config(void);
+void athrs17_vlan_config(ipq_gmac_board_cfg_t *gmac_cfg);
 #endif
 
 

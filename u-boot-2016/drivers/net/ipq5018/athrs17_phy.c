@@ -19,6 +19,7 @@
 
 #include <common.h>
 #include <asm/arch-ipq5018/athrs17_phy.h>
+#include <s17c_vlan_core.h>
 
 /*
  * Externel Common mdio read, PHY Name : IPQ MDIO1
@@ -131,28 +132,17 @@ athrs17_reg_write(uint32_t reg_addr, uint32_t reg_val)
  * INPUT : NONE
  * OUTPUT: NONE
  *********************************************************************/
-void athrs17_vlan_config(void)
+void athrs17_vlan_config(ipq_gmac_board_cfg_t *gmac_cfg)
 {
-	athrs17_reg_write(S17_P0LOOKUP_CTRL_REG, 0x00140020);
-	athrs17_reg_write(S17_P0VLAN_CTRL0_REG, 0x20001);
+	uint32_t lookup[7], vlan[7];
+	int port;
 
-	athrs17_reg_write(S17_P1LOOKUP_CTRL_REG, 0x0014005c);
-	athrs17_reg_write(S17_P1VLAN_CTRL0_REG, 0x10001);
-
-	athrs17_reg_write(S17_P2LOOKUP_CTRL_REG, 0x0014005a);
-	athrs17_reg_write(S17_P2VLAN_CTRL0_REG, 0x10001);
-
-	athrs17_reg_write(S17_P3LOOKUP_CTRL_REG, 0x00140056);
-	athrs17_reg_write(S17_P3VLAN_CTRL0_REG, 0x10001);
-
-	athrs17_reg_write(S17_P4LOOKUP_CTRL_REG, 0x0014004e);
-	athrs17_reg_write(S17_P4VLAN_CTRL0_REG, 0x10001);
-
-	athrs17_reg_write(S17_P5LOOKUP_CTRL_REG, 0x00140001);
-	athrs17_reg_write(S17_P5VLAN_CTRL0_REG, 0x20001);
-
-	athrs17_reg_write(S17_P6LOOKUP_CTRL_REG, 0x0014001e);
-	athrs17_reg_write(S17_P6VLAN_CTRL0_REG, 0x10001);
+	s17c_vlan_table(gmac_cfg->switch_port_phy_address,
+			gmac_cfg->switch_port_count, lookup, vlan);
+	for (port = 0; port <= 6; port++) {
+		athrs17_reg_write(S17_P0LOOKUP_CTRL_REG + port * 0xc, lookup[port]);
+		athrs17_reg_write(S17_P0VLAN_CTRL0_REG + port * 8, vlan[port]);
+	}
 	printf("%s ...done\n", __func__);
 }
 
@@ -320,7 +310,7 @@ int ipq_athrs17_init(ipq_gmac_board_cfg_t *gmac_cfg)
 	if (ret != -1) {
 		athrs17_reg_init(gmac_cfg);
 		athrs17_reg_init_lan(gmac_cfg);
-		athrs17_vlan_config();
+		athrs17_vlan_config(gmac_cfg);
 		printf ("S17c init  done\n");
 	}
 
