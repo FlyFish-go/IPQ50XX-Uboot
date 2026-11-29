@@ -19,6 +19,8 @@
 #   BAD_MODELS    newline-separated device tree models that must be refused
 #   EXTRA_ENTRY   one more "path=file" for the package (another model's
 #                 U-Boot), to prove the unit gets its own one
+#   TP_COMPAT     for an any-firmware profile: its compatible string; adds
+#                 section 6, the unit running third-party firmware
 # The stub, uhttpd and the upload CGI run chrooted into a copy of the stock
 # rootfs (user + mount namespace, no root needed), so /bin/sh is the OEM
 # busybox. Needs binfmt_misc qemu-arm with flags F (works inside a chroot),
@@ -144,7 +146,7 @@ s, ub, base, a, b = sys.argv[1:]
 nand = open(s + '/nand.bin', 'rb').read(); want = bytearray(open(base, 'rb').read()); u = open(ub, 'rb').read()
 for l in open(s + '/parts.txt'):
     n, o, z = l.split()[:3]; o, z = int(o, 16), int(z, 16)
-    if {'0:APPSBL': a, '0:APPSBL_1': b}.get(n) == 'new':
+    if {'0:APPSBL': a, '0:APPSBL_1': b}.get(n.upper()) == 'new':
         want[o:o + z] = u + b'\xff' * (z - len(u))
 assert nand == bytes(want), 'NAND differs from expected'
 PY
@@ -171,7 +173,7 @@ set_selector() { # 1 = only BOOTCONFIG1 says 1, 2 = both say 1
 	python3 - "$SIM" "$1" <<'PY'
 import sys, struct
 s, which = sys.argv[1], sys.argv[2]
-parts = {l.split()[0]: int(l.split()[1], 16) for l in open(s + '/parts.txt')}
+parts = {l.split()[0].upper(): int(l.split()[1], 16) for l in open(s + '/parts.txt')}
 n = bytearray(open(s + '/nand.bin', 'rb').read())
 names = ['0:BOOTCONFIG1'] if which == '1' else ['0:BOOTCONFIG', '0:BOOTCONFIG1']
 for name in names:
@@ -366,13 +368,26 @@ reset() { mksim "$SIM" >/dev/null; }
 reset
 check; [ "$(jget 'd["ready"]')" = True ] && ok "check passes on clean unit" || die "check passes on clean unit"
 echo 1 > "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 已开启; reset
-rm "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 读不到; reset
-printf 'Qualcomm IPQ5018/AP-MP03.1' > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
-sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; expect_fail 机型 不认识; reset
-while IFS= read -r m; do
-	[ -n "$m" ] || continue
-	printf '%s' "$m" > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
-done <<< "${BAD_MODELS:-}"
+rm "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"
+if [ -z "${TP_COMPAT:-}" ]; then expect_fail 安全启动 读不到
+else check; [ "$(jget 'd["ready"]')" = True ] && jget 'd["checks"][2]["detail"]' | grep -q 读不到 &&
+	ok "any-firmware profile: unreadable secure boot is not a refusal" || die "any-firmware profile: unreadable secure boot is not a refusal"
+fi
+reset
+# An any-firmware profile is recognised by the flash table whatever the
+# system says; section 6 shows a foreign table is still refused.
+by_table() { check; jget 'd["checks"][0]["detail"]' | grep -q 按闪存分区表识别 && ok "$1 -> recognised by the flash table" || die "$1 -> recognised by the flash table"; }
+if [ -z "${TP_COMPAT:-}" ]; then
+	printf 'Qualcomm IPQ5018/AP-MP03.1' > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
+	sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; expect_fail 机型 不认识; reset
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		printf '%s' "$m" > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
+	done <<< "${BAD_MODELS:-}"
+else
+	printf 'Qualcomm IPQ5018/AP-MP03.1' > "$SIM/fs/proc/device-tree/model"; by_table "other model"; reset
+	sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; by_table "no OEM marker"; reset
+fi
 sed -i '/^0:APPSBL_1 /s/ 0$/ 1/' "$SIM/parts.txt"; expect_fail "U-Boot 分区可写" 只读; reset
 sed -i '/^0:ART /s/0x100000/0x80000/' "$SIM/parts.txt"; expect_fail 分区表 0:ART; reset
 off=$(awk '$1=="0:APPSBL_1"{print $2}' "$SIM/parts.txt"); echo $((off + 0x40000)) > "$SIM/bad.txt"
@@ -406,5 +421,70 @@ get_backup
 post install; [ "$(jget 'd["result"]["code"]')" = ok ] || die "install (selector 1): $(jget 'd["result"]')"
 order 0:APPSBL 0:APPSBL_1 && nandis "$W/nand.sel1" new new && ok "write order with selector 1: spare APPSBL fully, then active APPSBL_1" || die "write order with selector 1: spare APPSBL fully, then active APPSBL_1"
 serve_stop
+
+# ---- 6. Any-firmware profile: the unit runs third-party firmware (no OEM
+# marker, no qfprom node), maybe with other partition names.
+if [ -n "${TP_COMPAT:-}" ]; then
+	tp() { # model compat(or "") names(lower|keep)
+		reset
+		rm -f "$SIM/fs$MARKER_FILE" "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"
+		printf '%s' "$1" > "$SIM/fs/proc/device-tree/model"
+		[ -z "$2" ] || printf '%s\0qcom,ipq5018\0' "$2" > "$SIM/fs/proc/device-tree/compatible"
+		[ "$3" != lower ] || { awk '{ $1 = tolower($1); print }' "$SIM/parts.txt" > "$SIM/p" && mv "$SIM/p" "$SIM/parts.txt"; }
+	}
+	ready_by() { # how
+		check
+		[ "$(jget 'd["ready"]')" = True ] && jget 'd["checks"][0]["detail"]' | grep -q "按$1识别" ||
+			{ cat "$W/state.json"; return 1; }
+	}
+	# 6a. Mainline-style firmware: compatible names the board, lower-case names.
+	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	ready_by 系统设备树 && ok "third-party fw (compatible, lower-case names, no qfprom): all checks pass" || die "third-party fw: all checks pass"
+	serve_sim; get_backup
+	rm -rf "$W/bk"; mkdir "$W/bk"; (cd "$W/bk" && unzip -q ../backup.zip)
+	f=$(ls "$DUMP"/mtd*-0_ART.a.bin); cmp -s "$f" "$W"/bk/*_0_ART.bin && ok "third-party fw: backup has ART == dump" || die "third-party fw: backup has ART"
+	post install; [ "$(jget 'd["result"]["code"]')" = ok ] || die "third-party fw install: $(jget 'd["result"]')"
+	nandis "$W/nand.orig" new new && order 0:appsbl_1 0:appsbl && ok "third-party fw: both APPSBL written, spare first, nothing else changed" || die "third-party fw: both APPSBL written"
+	serve_stop
+	# 6b. Firmware that names nothing (generic model, no compatible): the flash table decides.
+	tp "$MODEL" "" keep
+	ready_by 闪存分区表 && ok "generic fw: recognised by the MIBIB table" || die "generic fw: recognised by the MIBIB table"
+	# 6c. Same, but the flash table is another board's: refused.
+	tp "$MODEL" "" keep
+	python3 - "$SIM" <<'PY'
+import sys
+s = sys.argv[1]; o = [int(l.split()[1], 16) for l in open(s + '/parts.txt') if l.split()[0].upper() == '0:MIBIB'][0]
+n = bytearray(open(s + '/nand.bin', 'rb').read()); e = o + 0x800 + 16 + 28 * 15 + 20
+n[e] ^= 1                       # rootfs size of entry 15
+open(s + '/nand.bin', 'wb').write(n)
+PY
+	expect_fail 机型 不认识
+	# 6d. Compatible says so, but U-Boot partition is not where the table says: refused.
+	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	sed -i '/^0:appsbl_1 /s/0x140000/0x100000/' "$SIM/parts.txt"; expect_fail 分区表 0:APPSBL_1
+	# 6e. A readable secure-boot fuse still counts.
+	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	echo 1 > "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 已开启
+	# 6f. Kernel hides a partition we only back up: fine; hides ART: refused.
+	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	sed -i '/^0:training /d' "$SIM/parts.txt"
+	check; [ "$(jget 'd["ready"]')" = True ] && ok "partition missing from the kernel but not needed: still ready" || die "partition missing but not needed"
+	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	sed -i '/^0:art /d' "$SIM/parts.txt"; expect_fail 分区表 0:ART
+	# 6g. The OEM marker of another model plus a matching compatible elsewhere is irrelevant:
+	# a unit of another board (its own table, no compatible) stays refused.
+	tp "Qualcomm Technologies, Inc. IPQ5018/AP-MP02.1" "cmcc,other" keep
+	python3 - "$SIM" <<'PY'
+import sys
+s = sys.argv[1]; o = [int(l.split()[1], 16) for l in open(s + '/parts.txt') if l.split()[0].upper() == '0:MIBIB'][0]
+n = bytearray(open(s + '/nand.bin', 'rb').read()); n[o + 0x800] ^= 0xff
+open(s + '/nand.bin', 'wb').write(n)
+PY
+	expect_fail 机型 不认识
+	[ -e "$SIM/write.log" ] && grep -qv appsbl "$SIM/write.log" && die "section 6 erased something besides APPSBL"
+	ok "section 6 erased nothing but APPSBL"
+else
+	echo "SKIP 6: TP_COMPAT not set"
+fi
 
 echo "qemu-sim: ALL $PASS PASS"

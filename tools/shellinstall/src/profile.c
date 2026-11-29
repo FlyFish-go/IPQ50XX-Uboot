@@ -71,7 +71,9 @@ static const char *const ma3063_backup[] = {
  * stock Linux "Creating 19 MTD partitions" (QSDK 4.4.60). DT config mp02.1
  * (shared with RG-MA3063 1.00, so the marker decides). TZPARAM / TZBAK are
  * UBI with the unit's settings and IDs; the installer never writes them and
- * leaves them out of the backup (21 MiB in /tmp on a 256 MiB unit). */
+ * leaves them out of the backup (21 MiB in /tmp on a 256 MiB unit). The
+ * table is also the identity on firmware that names nothing: no other
+ * IPQ5018 board we know has TZPARAM/TZBAK. */
 static const struct ipqi_layout_part rax3000q_layout[] = {
 	{ "0:SBL1",        0x0000000, 0x0080000 },
 	{ "0:MIBIB",       0x0080000, 0x0080000 },
@@ -150,6 +152,9 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.dt_model = "IPQ5018/AP-MP02.1",
 		.marker_file = "/version",
 		.marker_text = "version:RAX3000Q",
+		/* Most units run third-party firmware on third-party U-Boot. */
+		.compat = "cmcc,rax3000q",
+		.any_firmware = 1,
 		.erase_size = 0x20000,
 		.page_size = 0x800,
 		.layout = rax3000q_layout,

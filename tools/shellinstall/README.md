@@ -50,6 +50,14 @@ python3 mkpkg.py --bin out/arm/ipqi --version <版本> \
 `EXTRA_ENTRY`（再放一个别的机型的 U-Boot，确认本机拿到的是自己那份）、`BAD_MODELS`（每行一个必须被拒绝的设备树型号）。
 需要 binfmt_misc 的 qemu-arm 带 F 标志（chroot 里才能用）。
 
+## 任何固件都能装的机型（RAX3000Q(Y)）
+
+大多数 RAX3000Q(Y) 跑的是第三方固件和第三方 U-Boot，原厂标记和设备树型号都靠不住，所以这个机型（`profile.c` 里 `.any_firmware = 1`）
+满足下面任意一条就算认出来：原厂系统（设备树 `AP-MP02.1` 加 `/version` 标记）、当前系统设备树的 `compatible` 里有 `cmcc,rax3000q`、
+或者闪存里 MIBIB 的分区表和机型资料的 19 项完全一致（RAX 独有 TZPARAM/TZBAK）。认出来以后：分区只按偏移和大小找，不看名字，
+只要求 APPSBL 两份、BOOTCONFIG 两份和 ART；读不到安全启动状态时按样机（未开启）继续，读到已开启仍然拒绝；
+坏块、读出、BOOTCONFIG 一致、先写备用那份、读回核对这些写入保护照旧。`tests/qemu-sim.sh` 设 `TP_COMPAT=cmcc,rax3000q` 时多跑第 6 节。
+
 ## 加一个机型
 
 在 `src/profile.c` 里加一项：设备树 model、原厂固件标记、完整分区表（来自 TTL 实机调查）、备份分区、启动槽方式。只有已经用 TTL 实机验证、确认能救回来的机型才可以加。

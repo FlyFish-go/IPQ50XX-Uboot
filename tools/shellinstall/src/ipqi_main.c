@@ -112,14 +112,6 @@ static const struct ipqi_part_info *find_off(const struct ipqi_part_info *p, int
 	return NULL;
 }
 
-static const struct ipqi_part_info *find_name(const struct ipqi_part_info *p, int n, const char *name)
-{
-	for (int i = 0; i < n; i++)
-		if (!strcmp(p[i].name, name))
-			return &p[i];
-	return NULL;
-}
-
 static int ready(void)
 {
 	for (int k = 0; k < C_COUNT; k++)
@@ -140,6 +132,84 @@ static uint8_t *image_for(uint32_t size)
 	return img;
 }
 
+/* @want among the NUL-separated strings of /proc/device-tree/compatible. */
+static int compat_has(const char *want)
+{
+	char p[512], buf[1024];
+	FILE *f = fopen(ipqi_path("/proc/device-tree/compatible", p, sizeof(p)), "rb");
+	size_t n, i = 0;
+
+	if (!f)
+		return 0;
+	n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	while (i < n) {
+		if (!strcmp(buf + i, want))
+			return 1;
+		i += strlen(buf + i) + 1;
+	}
+	return 0;
+}
+
+#define MIBIB_OFF 0x80000
+#define MIBIB_MAGIC1 0x55EE73AAu
+#define MIBIB_MAGIC2 0xE35EBDDBu
+
+static uint32_t le32(const uint8_t *b)
+{
+	return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+/* The SMEM partition table in flash (MIBIB, second page) equals the
+ * profile's layout: same entries, names, offsets and sizes, in order. */
+static int mibib_matches(const struct ipqi_profile *pr, const struct ipqi_part_info *parts, int n)
+{
+	const struct ipqi_part_info *p = find_off(parts, n, MIBIB_OFF);
+	uint8_t buf[0x1000];
+	const uint8_t *t;
+	struct bb_flash f;
+	int r;
+
+	if (!p || p->page_size != pr->page_size || p->erase_size != pr->erase_size ||
+	    2 * p->page_size > sizeof(buf) || ipqi_open(p->idx, 0, &f))
+		return 0;
+	r = bb_flash_read(&f, 0, buf, 2 * p->page_size);
+	f.close(f.ctx);
+	t = buf + p->page_size;
+	if (r || le32(t) != MIBIB_MAGIC1 || le32(t + 4) != MIBIB_MAGIC2 ||
+	    le32(t + 12) != pr->layout_len || 16 + 28 * pr->layout_len > p->page_size)
+		return 0;
+	for (unsigned i = 0; i < pr->layout_len; i++) {
+		const uint8_t *e = t + 16 + 28 * i;
+		const struct ipqi_layout_part *l = &pr->layout[i];
+		char name[17];
+
+		memcpy(name, e, 16);
+		name[16] = 0;
+		if (strcmp(name, l->name) || (uint64_t)le32(e + 16) * pr->erase_size != l->offset ||
+		    (uint64_t)le32(e + 20) * pr->erase_size != l->size)
+			return 0;
+	}
+	return 1;
+}
+
+/* Partitions an any-firmware profile cannot do without. */
+static int needed(const char *name)
+{
+	return !strcmp(name, "0:APPSBL") || !strcmp(name, "0:APPSBL_1") ||
+	       !strcmp(name, "0:BOOTCONFIG") || !strcmp(name, "0:BOOTCONFIG1") ||
+	       !strcmp(name, "0:ART");
+}
+
+static uint32_t layout_off(const char *name)
+{
+	for (unsigned i = 0; i < S.prof->layout_len; i++)
+		if (!strcmp(S.prof->layout[i].name, name))
+			return S.prof->layout[i].offset;
+	return 0xffffffffu;
+}
+
 static void run_checks(void)
 {
 	struct ipqi_part_info parts[IPQI_MAX_PARTS];
@@ -154,24 +224,36 @@ static void run_checks(void)
 	S.active = -1;
 	S.idx_appsbl[0] = S.idx_appsbl[1] = -1;
 
-	/* 1. Which model: device tree model plus an OEM firmware marker. */
+	/* 1. Which model: device tree model plus an OEM firmware marker, or
+	 * for an any-firmware profile the firmware's compatible or the flash
+	 * partition table. */
+	const char *how = "";
 	read_file("/proc/device-tree/model", model, sizeof(model));
+	n = ipqi_parts(parts, IPQI_MAX_PARTS);
 	for (unsigned i = 0; i < ipqi_profiles_len && !S.prof; i++) {
 		const struct ipqi_profile *p = &ipqi_profiles[i];
 
 		if (strstr(model, p->dt_model) && !read_file(p->marker_file, marker, sizeof(marker)) &&
-		    strstr(marker, p->marker_text))
+		    strstr(marker, p->marker_text)) {
 			S.prof = p;
+			how = "原厂系统";
+		} else if (p->compat && compat_has(p->compat)) {
+			S.prof = p;
+			how = "系统设备树";
+		} else if (p->any_firmware && mibib_matches(p, parts, n)) {
+			S.prof = p;
+			how = "闪存分区表";
+		}
 	}
 	if (!S.prof) {
 		fail(C_MODEL, "不认识这台机器（设备树：%s）。本安装包只支持已验证的机型。",
 		     model[0] ? model : "读不到");
 		return;
 	}
-	pass(C_MODEL, "%s（%s）", S.prof->title, model);
+	pass(C_MODEL, "%s（按%s识别；%s）", S.prof->title, how, model[0] ? model : "设备树型号读不到");
 
-	/* 2. Partition table: every entry of the profile, exact name/offset/size. */
-	n = ipqi_parts(parts, IPQI_MAX_PARTS);
+	/* 2. Partition table: every entry of the profile, exact name/offset/size;
+	 * an any-firmware profile only the partitions it needs, by offset. */
 	for (unsigned i = 0; i < S.prof->layout_len; i++) {
 		const struct ipqi_layout_part *l = &S.prof->layout[i];
 		const struct ipqi_part_info *p = find_off(parts, n, l->offset);
@@ -180,6 +262,8 @@ static void run_checks(void)
 			ap[0] = l;
 		if (!strcmp(l->name, "0:APPSBL_1"))
 			ap[1] = l;
+		if (S.prof->any_firmware && !needed(l->name))
+			continue;
 		/* SBL swaps the names of a failsafe pair (X <-> X_1) when its
 		 * selector is 1, so the pair partner's name is accepted too. */
 		if (!p || p->size != l->size || p->erase_size != S.prof->erase_size ||
@@ -192,7 +276,7 @@ static void run_checks(void)
 		int same = !strcmp(p->name, l->name) ||
 			   (pn == ln + 2 && !strncmp(p->name, l->name, ln) && !strcmp(p->name + ln, "_1")) ||
 			   (ln == pn + 2 && !strncmp(l->name, p->name, pn) && !strcmp(l->name + pn, "_1"));
-		if (!same) {
+		if (!same && !S.prof->any_firmware) {
 			fail(C_LAYOUT, "偏移 0x%x 处的分区叫 %s，应为 %s", l->offset, p->name, l->name);
 			return;
 		}
@@ -201,18 +285,25 @@ static void run_checks(void)
 		fail(C_LAYOUT, "机型资料里没有 U-Boot 分区");
 		return;
 	}
-	pass(C_LAYOUT, "%u 个分区的名字、偏移、大小都和机型资料一致", S.prof->layout_len);
+	if (S.prof->any_firmware)
+		pass(C_LAYOUT, "U-Boot、BOOTCONFIG、ART 分区的偏移和大小都和机型资料一致");
+	else
+		pass(C_LAYOUT, "%u 个分区的名字、偏移、大小都和机型资料一致", S.prof->layout_len);
 
 	/* 3. Secure boot must be off, or our unsigned U-Boot will not start. */
 	if (read_file("/sys/devices/system/qfprom/qfprom0/authenticate", buf, sizeof(buf))) {
-		fail(C_SECURE, "读不到 /sys/devices/system/qfprom/qfprom0/authenticate，无法确认");
-		return;
-	}
-	if (buf[0] != '0') {
+		if (!S.prof->any_firmware) {
+			fail(C_SECURE, "读不到 /sys/devices/system/qfprom/qfprom0/authenticate，无法确认");
+			return;
+		}
+		/* Third-party kernels have no qfprom node. */
+		pass(C_SECURE, "当前系统读不到，按本机型已知情况（未开启）继续");
+	} else if (buf[0] != '0') {
 		fail(C_SECURE, "安全启动已开启（authenticate=%c），装了也启动不了", buf[0]);
 		return;
+	} else {
+		pass(C_SECURE, "未开启（authenticate=0）");
 	}
-	pass(C_SECURE, "未开启（authenticate=0）");
 
 	/* 4-6. Both copies: writable, no bad blocks, fully readable. */
 	char sums[2][65] = { "", "" };
@@ -266,7 +357,8 @@ static void run_checks(void)
 		uint32_t sel[2];
 
 		for (int j = 0; j < 2; j++) {
-			const struct ipqi_part_info *p = find_name(parts, n, names[j]);
+			/* By offset: the name differs between kernels. */
+			const struct ipqi_part_info *p = find_off(parts, n, layout_off(names[j]));
 			uint8_t rec[BB_BC_RECORD_BYTES];
 			struct bb_flash f;
 			struct bb_bc bc;
@@ -344,6 +436,10 @@ static void do_backup(void)
 		for (unsigned i = 0; i < S.prof->layout_len; i++)
 			if (!strcmp(S.prof->layout[i].name, *b))
 				p = find_off(parts, n, S.prof->layout[i].offset);
+		/* A third-party kernel may not show every partition: back up
+		 * what it shows, but never without the ones that matter. */
+		if (!p && S.prof->any_firmware && !needed(*b))
+			continue;
 		if (!p || ipqi_open(p->idx, 0, &fl[m])) {
 			set_result("backup", "missing", "打不开分区 %s，无法备份", *b);
 			goto close;
