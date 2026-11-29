@@ -1,13 +1,12 @@
 family: H3C NX30 family
 summary: 'H3C NX30 family. U-Boot v0.2.0 is released, with one file per hardware group and automatic flash type detection. No disassembly is needed: install with the BootBridge web tool in your browser.'
-brief: Little feedback yet on BootBridge detection of the RW3000
 hardware:
 - label: Hardware group
-  value: HW-A
+  value: HW-A, HW-B, HW-C or HW-D (detected automatically by BootBridge)
 - label: Flash
   value: NAND (several types, ECC detected automatically by U-Boot)
-- label: Tested on real hardware
-  value: 'RW3000: U-Boot and QSDK firmware; more feedback needed on BootBridge detection'
+- label: Verified
+  value: 'BootBridge install, U-Boot, QSDK and OpenWrt firmware: full procedure'
 slots:
   capacities:
   - name: Dual system, per slot

@@ -16,7 +16,7 @@ Two matching firmware builds are available. Flash either one from the rescue pag
 | QSDK 11.5 | You want a stable build with Qualcomm's original drivers for Wi-Fi and hardware acceleration | [H3C-RT3000-Product-R1 release page](https://github.com/FlyFish-go/H3C-RT3000-Product-R1/releases) |
 | OpenWrt + NSS | You want a newer OpenWrt and its package repository while keeping NSS hardware acceleration | [H3C-Magic-NSS release page](https://github.com/FlyFish-go/H3C-Magic-NSS/releases) |
 
-The file name includes the Hardware group, for example `HW-B`. Choose the file by the "Hardware Family" shown in the rescue page's "System Info", not by the product model: the same RT3000 may be HW-B or HW-C. Each release page says which file is used in the rescue page.
+The file name includes the Hardware group, for example `HW-B`. Choose the file by the "Hardware Family" shown in the rescue page's "System Info", not by the product model: the same model may be any of HW-A to HW-D. Each release page says which file is used in the rescue page.
 
 When flashing, choose which system to write to (slot 1 or slot 2). We recommend leaving the stock system in one slot and flashing third-party firmware to the other, so you can always switch back to stock.
 

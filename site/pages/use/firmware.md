@@ -16,7 +16,7 @@ description: 用救援页刷系统固件，在两个系统之间切换。H3C 的
 | QSDK 11.5 | 想要稳定、Wi-Fi 和硬件加速都用高通原版驱动 | [H3C-RT3000-Product-R1 发布页](https://github.com/FlyFish-go/H3C-RT3000-Product-R1/releases) |
 | OpenWrt + NSS | 想用新版 OpenWrt 和它的软件源，同时保留 NSS 硬件加速 | [H3C-Magic-NSS 发布页](https://github.com/FlyFish-go/H3C-Magic-NSS/releases) |
 
-文件名里带着硬件组，例如 `HW-B`。按救援页「系统信息」里的硬件系列选文件，不要按商品型号选：同一个 RT3000 可能是 HW-B，也可能是 HW-C。每个发布页都写了哪个文件用在救援页里。
+文件名里带着硬件组，例如 `HW-B`。按救援页「系统信息」里的硬件系列选文件，不要按商品型号选：同一个型号可能是 HW-A 到 HW-D 中的任一组。每个发布页都写了哪个文件用在救援页里。
 
 刷入时选写到哪个系统（一区或二区）。建议把原厂系统留在一个区，第三方固件刷到另一个区，随时可以切回原厂。
 

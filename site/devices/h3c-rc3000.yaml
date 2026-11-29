@@ -8,9 +8,9 @@ status: verified
 family: H3C NX30 家族
 summary: H3C NX30 家族，U-Boot 已发布 v0.2.0，每个硬件组一个文件，闪存型号自动识别。不用拆机，在浏览器里用 BootBridge 网页工具安装。
 hardware:
-  - { label: 硬件组, value: "HW-A" }
+  - { label: 硬件组, value: "HW-A、HW-B、HW-C 或 HW-D（BootBridge 自动识别）" }
   - { label: 闪存, value: "NAND（多种型号，U-Boot 自动识别 ECC）" }
-  - { label: 实机测试, value: "RC3000（512 MB 内存版）：安装与回原厂" }
+  - { label: 验证, value: "BootBridge 安装、U-Boot、QSDK 与 OpenWrt 固件：全流程验证" }
 slots:
   capacities:
     - {name: 双系统每槽, bytes: 41943040}

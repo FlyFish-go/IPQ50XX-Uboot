@@ -2,11 +2,11 @@ family: H3C NX30 family
 summary: 'H3C NX30 family. U-Boot v0.2.0 is released, with one file per hardware group and automatic flash type detection. No disassembly is needed: install with the BootBridge web tool in your browser.'
 hardware:
 - label: Hardware group
-  value: HW-B or HW-C (detected automatically by BootBridge)
+  value: HW-A, HW-B, HW-C or HW-D (detected automatically by BootBridge)
 - label: Flash
   value: NAND (several types, ECC detected automatically by U-Boot)
-- label: Tested on real hardware
-  value: 'One each of HW-B and HW-C: full procedure'
+- label: Verified
+  value: 'BootBridge install, U-Boot, QSDK and OpenWrt firmware: full procedure'
 slots:
   capacities:
   - name: Dual system, per slot
@@ -18,7 +18,7 @@ slots:
   capacity_source: The 40 / 80 / 116 MiB layouts come from u-boot-2016/lib/rt3000_b_layout.c. Check the current layout on the rescue page.
   note: Stock dual system, with BOOTCONFIG selecting the boot slot. You can optionally merge the two slots into one large partition to give third-party firmware more space.
 notes:
-  model: 'RT3000 has two board variants, HW-B and HW-C, with the same appearance. You do not need to tell them apart: BootBridge and the rescue page detect the group automatically.'
+  model: 'The same model can use any of the HW-A to HW-D boards, with the same appearance. You do not need to tell them apart: BootBridge and the rescue page detect the group automatically.'
 rescue:
   how: Power off, hold Reset and power on, release after the red LED has flashed 3 times
 slot_select: 'Hold Reset or Mesh/WPS while powering on: release after 1 red LED flash to boot slot 1, or after 2 flashes to boot slot 2 and set it as the default.'

@@ -15,7 +15,7 @@ Terms used throughout this site, in the order you are likely to meet them.
 | Dual system, system slot | Two systems in flash (for example `rootfs` and `rootfs_1`), so if one breaks the other can still boot. See [How dual systems switch](/learn/slots). |
 | BOOTCONFIG | A pair of small partitions on Qualcomm platforms that record "which slot to boot next". Many models from H3C, Ruijie and China Mobile (CMCC) use it. |
 | ART | The partition holding Wi-Fi calibration data and MAC addresses. It is different on every router. Do not share it, and do not write it into another router. |
-| Hardware group (HW-A / B / C / D) | The H3C NX30 family is split into four groups by board. One product model can map to different groups (RT3000 comes as HW-B and HW-C), so choose files by the "Hardware Family" shown on the rescue page, not by model. |
+| Hardware group (HW-A / B / C / D) | The H3C NX30 family is split into four groups by board. One product model can map to different groups (for example, some RT3000 units use the HW-A board), so choose files by the "Hardware Family" shown on the rescue page, not by model. |
 | BootBridge, bridge package | The web install tool for H3C models. It turns official firmware into a bridge package, uses the stock upgrade function to install a temporary system, and uses that system to back up and write U-Boot. See [BootBridge web install](/install/bootbridge). |
 | TTL, serial console | The interface on the board for viewing boot messages and entering commands. Connect a USB-TTL adapter to your computer; settings are usually 115200 8N1. See [TTL serial install](/install/ttl). |
 | Logic level | The voltage of the serial signals. Many IPQ50xx models use 1.8 V; a 3.3 V adapter can damage the chip. |

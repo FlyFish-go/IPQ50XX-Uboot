@@ -19,7 +19,7 @@ In the NX30 family, each model accepts only one official version. Upgrade the st
 
 {{oem_table}}
 
-The RT3000 has two board variants, HW-B and HW-C, which look the same. You do not need to tell them apart. BootBridge and the rescue page detect them automatically.
+The same model can use any of the HW-A to HW-D boards, which look the same. You do not need to tell them apart. BootBridge and the rescue page detect them automatically.
 
 ## Before you start
 
@@ -79,7 +79,7 @@ The official firmware you downloaded is not the required version, or the file is
 The stock system was upgraded online in the web admin, so the boot partitions switched to the other set. BB2-R7 does not handle this. BB2-R8 fixes it: reopen this page, check that the rule set in the technical information is BB2-R8, build the bridge package again and flash it. You can also upload the same version of the official firmware again from the stock web page, then flash the bridge package again.
 :::
 
-::: details Detection fails, or it says the model does not match
+::: details It says the model does not match
 Do not force files for a different model. Send a screenshot (hide the serial number) to the QQ group 1131957442 or to [GitHub Issues](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues).
 :::
 

@@ -8,9 +8,9 @@ status: verified
 family: H3C NX30 家族
 summary: H3C NX30 家族，U-Boot 已发布 v0.2.0，每个硬件组一个文件，闪存型号自动识别。不用拆机，在浏览器里用 BootBridge 网页工具安装。
 hardware:
-  - { label: 硬件组, value: "HW-B 或 HW-C（BootBridge 自动识别）" }
+  - { label: 硬件组, value: "HW-A、HW-B、HW-C 或 HW-D（BootBridge 自动识别）" }
   - { label: 闪存, value: "NAND（多种型号，U-Boot 自动识别 ECC）" }
-  - { label: 实机测试, value: "HW-B、HW-C 各一台：全流程" }
+  - { label: 验证, value: "BootBridge 安装、U-Boot、QSDK 与 OpenWrt 固件：全流程验证" }
 slots:
   capacities:
     - {name: 双系统每槽, bytes: 41943040}
@@ -23,7 +23,7 @@ install:
   method: bootbridge
   oem_firmware: RT3000V100R015
 notes:
-  model: "RT3000 有 HW-B、HW-C 两种主板，外观一样。不用自己分辨，BootBridge 和救援页都会自动识别。"
+  model: "同一个型号可能用 HW-A 到 HW-D 中的任一种主板，外观一样。不用自己分辨，BootBridge 和救援页都会自动识别。"
 rescue:
   how: 断电，按住 Reset 再通电，红灯闪满 3 下后松手
   address: 192.168.10.1
