@@ -1,18 +1,21 @@
 /*
  * Ruijie RG-MA3063 V3 (China Mobile "wuhu3", hardware 3.00), IPQ5000, 256 MiB,
- * 128 MiB SPI NAND. Stock CDT board ID 0x8040004 (AP-MP03.5-C1).
+ * 128 MiB SPI NAND (Winbond W25N01GW on the unit seen). Stock CDT board ID
+ * 0x8040004 (AP-MP03.5-C1); the stock kernel boots FIT config@mp03.5-c1.
  *
- * UNTESTED: written from a public third-party device tree (1980490718/
- * u-boot-2016, ipq5018-ruijie-ma3063-mp03.5-c1.dts, GPL-2.0), never run on
- * this hardware and with no stock DTB to check it against. Derived from the
- * verified RG-MA3063 (hardware 1.00, MP02.1) file: same QCA8337 on GMAC2
- * (4 ports, reset GPIO26), internal GE PHY 7 on GMAC1, RESET GPIO33 and
- * MESH GPIO34, MACs at the start of ART. Console is GPIO20/21 function 1
- * (from the MP03.5-C1 reference file, not GPIO28/29 as on MP02.1).
+ * Checked against the stock kernel device tree (fdt@mp03.5-c1 of the stock
+ * FIT, Ruijie MA_2.1 firmware, read from a user's full backup): console
+ * GPIO20/21 (blsp0_uart0), MDIO GPIO36/37, internal GE PHY 7 on GMAC1
+ * (port 1, LAN), QCA8337 (4 ports, reset GPIO26) on GMAC2, GE PHY LED on
+ * GPIO46, RESET GPIO33 and MESH/WPS GPIO34 (active low), PCIe reset
+ * GPIO18/15. MACs are at the start of ART.
  *
- * LEDs: only GPIO19 and GPIO22, which are the system and network LEDs on
- * hardware 1.00 and also appear in the third-party file. That file's third
- * LED, GPIO38, does not match any hardware 1.00 LED and is left out.
+ * LEDs are two RGB groups, all active low: group 1 blue GPIO17, red GPIO19,
+ * green GPIO22; group 2 green GPIO31, red GPIO32 (stock "power on"), blue
+ * GPIO38.
+ *
+ * Dual system: stock QCA BOOTCONFIG selects rootfs or rootfs_1. The stock
+ * U-Boot also counts boots in the ipqboot_num variable; this U-Boot does not.
  *
  * SPDX-License-Identifier: GPL-2.0
  */
@@ -26,10 +29,8 @@
 	config_name = "config@mp03.5-c1";
 
 	/* The reference MP03.5-C1 file has a NAPA PHY on GMAC2; the board has
-	 * a QCA8337 there. */
+	 * a QCA8337 there. GE PHY LED stays on the reference GPIO46. */
 	gmac_cfg {
-		gephy_led = <30>;
-
 		gmac1_cfg {
 			phy_external_link = <0>;
 		};
@@ -69,26 +70,26 @@
 	leds {
 		compatible = "gpio-leds";
 
-		led_sys {
-			label = "power_led", "blink_led", "system_led";
-			gpio = <19>;
+		led2_red {
+			label = "power_led";
+			gpio = <32>;
 			func = <0>;
-			out = <GPIO_OUT_LOW>;
+			out = <GPIO_OUT_HIGH>;
 			pull = <GPIO_NO_PULL>;
 			drvstr = <GPIO_8MA>;
 			oe = <GPIO_OE_ENABLE>;
-			active_level = <GPIO_ACTIVE_HIGH>;
+			active_level = <GPIO_ACTIVE_LOW>;
 		};
 
-		led_net {
-			label = "net_led";
-			gpio = <22>;
+		led1_blue {
+			label = "blink_led", "system_led";
+			gpio = <17>;
 			func = <0>;
-			out = <GPIO_OUT_LOW>;
+			out = <GPIO_OUT_HIGH>;
 			pull = <GPIO_NO_PULL>;
 			drvstr = <GPIO_8MA>;
 			oe = <GPIO_OE_ENABLE>;
-			active_level = <GPIO_ACTIVE_HIGH>;
+			active_level = <GPIO_ACTIVE_LOW>;
 		};
 	};
 };
