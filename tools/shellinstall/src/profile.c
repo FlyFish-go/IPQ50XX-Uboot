@@ -67,6 +67,33 @@ static const char *const ma3063_backup[] = {
 	"0:APPSBL_1", "0:ART", "0:TRAINING", "productinfo", NULL,
 };
 
+/* CMCC RAX3000Q / RAX3000QY: TTL bench unit 2026-11-14, MIBIB table ==
+ * stock Linux "Creating 19 MTD partitions" (QSDK 4.4.60). DT config mp02.1
+ * (shared with RG-MA3063 1.00, so the marker decides). TZPARAM / TZBAK are
+ * UBI with the unit's settings and IDs; the installer never writes them and
+ * leaves them out of the backup (21 MiB in /tmp on a 256 MiB unit). */
+static const struct ipqi_layout_part rax3000q_layout[] = {
+	{ "0:SBL1",        0x0000000, 0x0080000 },
+	{ "0:MIBIB",       0x0080000, 0x0080000 },
+	{ "0:BOOTCONFIG",  0x0100000, 0x0040000 },
+	{ "0:BOOTCONFIG1", 0x0140000, 0x0040000 },
+	{ "0:QSEE",        0x0180000, 0x0100000 },
+	{ "0:QSEE_1",      0x0280000, 0x0100000 },
+	{ "0:DEVCFG",      0x0380000, 0x0040000 },
+	{ "0:DEVCFG_1",    0x03c0000, 0x0040000 },
+	{ "0:CDT",         0x0400000, 0x0040000 },
+	{ "0:CDT_1",       0x0440000, 0x0040000 },
+	{ "0:APPSBLENV",   0x0480000, 0x0080000 },
+	{ "0:APPSBL",      0x0500000, 0x0140000 },
+	{ "0:APPSBL_1",    0x0640000, 0x0140000 },
+	{ "0:ART",         0x0780000, 0x0100000 },
+	{ "0:TRAINING",    0x0880000, 0x0080000 },
+	{ "rootfs",        0x0900000, 0x3000000 },
+	{ "rootfs_1",      0x3900000, 0x3000000 },
+	{ "TZPARAM",       0x6900000, 0x0a40000 },
+	{ "TZBAK",         0x7340000, 0x0a40000 },
+};
+
 const struct ipqi_profile ipqi_profiles[] = {
 	{
 		.id = "cmcc-mr3000d-ci",
@@ -114,6 +141,22 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.backup = ma3063_backup,
 		.slots = IPQI_SLOTS_BOOTCONFIG,
 		.payload = "uboot/ruijie-rg-ma3063-v3.mbn",
+	},
+	{
+		/* Stock firmware /version starts "version:RAX3000Q-QC.ZD.01";
+		 * Q and QY are the same hardware. */
+		.id = "cmcc-rax3000q",
+		.title = "中国移动 RAX3000Q(Y)",
+		.dt_model = "IPQ5018/AP-MP02.1",
+		.marker_file = "/version",
+		.marker_text = "version:RAX3000Q",
+		.erase_size = 0x20000,
+		.page_size = 0x800,
+		.layout = rax3000q_layout,
+		.layout_len = N(rax3000q_layout),
+		.backup = boot_area,
+		.slots = IPQI_SLOTS_BOOTCONFIG,
+		.payload = "uboot/cmcc-rax3000q.mbn",
 	},
 };
 
