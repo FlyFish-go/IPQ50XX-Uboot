@@ -9,6 +9,16 @@
 #   UBOOT         our U-Boot .mbn for the model
 #   MODEL         /proc/device-tree/model string of the unit
 #   ARM_CC        static ARM musl compiler
+# Optional, for models other than the MR3000D-CI:
+#   ENTRY         package path of the U-Boot (profile .payload)
+#   MARKER_FILE   OEM marker file the profile reads, copied from ROOTFS
+#   MARKER_TEXT   text the profile looks for in it
+#   LAYOUT        file of "name offset size" lines = the unit's MTD table, in
+#                 its current naming (failsafe pairs may be swapped); dumps
+#                 are matched by name, everything else stays 0xff
+#   BAD_MODELS    newline-separated device tree models that must be refused
+#   EXTRA_ENTRY   one more "path=file" for the package (another model's
+#                 U-Boot), to prove the unit gets its own one
 # The stub, uhttpd and the upload CGI run chrooted into a copy of the stock
 # rootfs (user + mount namespace, no root needed), so /bin/sh is the OEM
 # busybox. Needs binfmt_misc qemu-arm with flags F (works inside a chroot),
@@ -16,6 +26,10 @@
 set -euo pipefail
 echo "qemu-sim: start"
 : "${ROOTFS:?}" "${DUMP:?}" "${UBOOT:?}" "${MODEL:?}" "${ARM_CC:?}"
+ENTRY=${ENTRY:-uboot/cmcc-mr3000d-ci.mbn}
+MARKER_FILE=${MARKER_FILE:-/etc/openwrt_release}
+MARKER_TEXT=${MARKER_TEXT:-CMIOT-SR}
+grep -qF -- "$MARKER_TEXT" "$ROOTFS$MARKER_FILE" || { echo "FAIL $ROOTFS$MARKER_FILE has no $MARKER_TEXT"; exit 1; }
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 W=$(realpath "${WORK:-$(mktemp -d)}")
 PORT=${PORT:-18088}
@@ -31,7 +45,7 @@ grep -q '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-arm || die "binfmt qemu-arm n
 for p in $PORT $PORT2; do ss -ltn | grep -q "127.0.0.1:$p \|\*:$p \|0.0.0.0:$p " && die "port $p already in use (stale run?)"; done
 make -C "$HERE" -s ARM_CC="$ARM_CC"
 python3 "$HERE/mkpkg.py" --bin "$HERE/out/arm/ipqi" --version test \
-	--entry "uboot/cmcc-mr3000d-ci.mbn=$UBOOT" \
+	--entry "$ENTRY=$UBOOT" ${EXTRA_ENTRY:+--entry "$EXTRA_ENTRY"} \
 	--url "http://127.0.0.1:9/dead.bin" --url "http://127.0.0.1:$PORT2/ipqi.bin" --out "$W/pkg"
 PKG=$W/pkg/ipqi-test.bin
 chmod +x "$PKG"
@@ -58,14 +72,20 @@ mksim() {
 	local s=$1 off=0
 	rm -rf "$s"; mkdir -p "$s/fs/proc/device-tree" "$s/fs/etc" "$s/fs/sys/devices/system/qfprom/qfprom0"
 	: > "$s/parts.txt"
-	for f in $(ls "$DUMP"/mtd*-0_*.a.bin | sort -V); do
-		n=$(basename "$f" .a.bin); n=${n#mtd*-}; n=0:${n#0_}; sz=$(stat -c %s "$f")
-		echo "$n $(printf 0x%x $off) $(printf 0x%x $sz) 0x20000 0x800 0" >> "$s/parts.txt"
-		off=$((off + sz))
-	done
-	for r in rootfs rootfs_1; do
-		echo "$r $(printf 0x%x $off) 0x3a00000 0x20000 0x800 0" >> "$s/parts.txt"; off=$((off + 0x3a00000))
-	done
+	if [ -n "${LAYOUT:-}" ]; then
+		while read -r n o z; do
+			[ -n "$n" ] && echo "$n $o $z 0x20000 0x800 0" >> "$s/parts.txt"
+		done < "$LAYOUT"
+	else
+		for f in $(ls "$DUMP"/mtd*-0_*.a.bin | sort -V); do
+			n=$(basename "$f" .a.bin); n=${n#mtd*-}; n=0:${n#0_}; sz=$(stat -c %s "$f")
+			echo "$n $(printf 0x%x $off) $(printf 0x%x $sz) 0x20000 0x800 0" >> "$s/parts.txt"
+			off=$((off + sz))
+		done
+		for r in rootfs rootfs_1; do
+			echo "$r $(printf 0x%x $off) 0x3a00000 0x20000 0x800 0" >> "$s/parts.txt"; off=$((off + 0x3a00000))
+		done
+	fi
 	python3 - "$s" "$DUMP" <<'PY'
 import sys, glob, os
 s, d = sys.argv[1:]
@@ -75,11 +95,14 @@ nand = bytearray(b'\xff' * size)
 for p in parts:
     g = glob.glob(os.path.join(d, 'mtd*-%s.a.bin' % p[0].replace(':', '_')))
     if g:
-        b = open(g[0], 'rb').read(); o = int(p[1], 16); nand[o:o + len(b)] = b
+        b = open(g[0], 'rb').read(); o = int(p[1], 16)
+        assert len(b) == int(p[2], 16), (p[0], len(b))
+        nand[o:o + len(b)] = b
 open(s + '/nand.bin', 'wb').write(nand)
 PY
 	printf '%s' "$MODEL" > "$s/fs/proc/device-tree/model"
-	cp "$ROOTFS/etc/openwrt_release" "$s/fs/etc/"
+	mkdir -p "$(dirname "$s/fs$MARKER_FILE")"
+	cp "$ROOTFS$MARKER_FILE" "$s/fs$MARKER_FILE"
 	echo 0 > "$s/fs/sys/devices/system/qfprom/qfprom0/authenticate"
 }
 
@@ -345,7 +368,11 @@ check; [ "$(jget 'd["ready"]')" = True ] && ok "check passes on clean unit" || d
 echo 1 > "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 已开启; reset
 rm "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 读不到; reset
 printf 'Qualcomm IPQ5018/AP-MP03.1' > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
-sed -i 's/CMIOT-SR/OTHER/' "$SIM/fs/etc/openwrt_release"; expect_fail 机型 不认识; reset
+sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; expect_fail 机型 不认识; reset
+while IFS= read -r m; do
+	[ -n "$m" ] || continue
+	printf '%s' "$m" > "$SIM/fs/proc/device-tree/model"; expect_fail 机型 不认识; reset
+done <<< "${BAD_MODELS:-}"
 sed -i '/^0:APPSBL_1 /s/ 0$/ 1/' "$SIM/parts.txt"; expect_fail "U-Boot 分区可写" 只读; reset
 sed -i '/^0:ART /s/0x100000/0x80000/' "$SIM/parts.txt"; expect_fail 分区表 0:ART; reset
 off=$(awk '$1=="0:APPSBL_1"{print $2}' "$SIM/parts.txt"); echo $((off + 0x40000)) > "$SIM/bad.txt"

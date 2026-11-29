@@ -96,6 +96,25 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.slots = IPQI_SLOTS_BOOTCONFIG,
 		.payload = "uboot/ruijie-rg-ma3063.mbn",
 	},
+	{
+		/* Hardware 3.00 ("wuhu3"): same MIBIB, partition table and
+		 * rj_issus marker as 1.00 (checked on a user's full backup), its
+		 * own board (AP-MP03.5-C1) and U-Boot. Unlike 1.00, QSEE_1,
+		 * DEVCFG_1 and CDT_1 hold real copies. V4 (AP-MP03.5-C2) is
+		 * not covered: the device tree model keeps it out. */
+		.id = "ruijie-rg-ma3063-v3",
+		.title = "锐捷 RG-MA3063 V3",
+		.dt_model = "IPQ5018/AP-MP03.5-C1",
+		.marker_file = "/etc/rj_issus",
+		.marker_text = "RG-MA3063-",
+		.erase_size = 0x20000,
+		.page_size = 0x800,
+		.layout = ma3063_layout,
+		.layout_len = N(ma3063_layout),
+		.backup = ma3063_backup,
+		.slots = IPQI_SLOTS_BOOTCONFIG,
+		.payload = "uboot/ruijie-rg-ma3063-v3.mbn",
+	},
 };
 
 const unsigned ipqi_profiles_len = N(ipqi_profiles);
