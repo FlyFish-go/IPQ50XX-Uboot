@@ -21,11 +21,16 @@ OpenWrt 一类的第三方固件默认的 busybox 没有 `base64`，上面那条
 用系统自带的 `wget`（uclient-fetch）下载和安装包放在一起发布的 `stub.sh`，用 `sha256sum` 核对后运行，后面的流程一样。
 每个下载地址一行，第一行不通时换下一行。
 
+OpenWrt 的 arm64 版本（例如我们的 H3C-Magic-NSS）内核不带 32 位支持，直接运行 32 位的 `ipqi` 会报 `Exec format error`。
+所以安装包里还放了一份静态 aarch64 的 `ipqi`（包内条目 `bin/aarch64`，按 4 KiB 对齐）。stub 写出的启动脚本 `run`
+在 `uname -m` 为 `aarch64` 时用 `dd` 取出这一份、核对 SHA-256 后运行，并用环境变量 `IPQI_PKG` 告诉它从原安装包读取 U-Boot；
+其他情况照旧运行 32 位程序。下载、上传、核对和写入的流程都不变，安装包仍然只有一个文件、一个 SHA-256。
+
 ## 构建
 
 ```bash
-make ARM_CC=arm-openwrt-linux-muslgnueabi-gcc
-python3 mkpkg.py --bin out/arm/ipqi --version <版本> \
+make ARM_CC=arm-openwrt-linux-muslgnueabi-gcc A64_CC=aarch64-openwrt-linux-musl-gcc
+python3 mkpkg.py --bin out/arm/ipqi --bin64 out/aarch64/ipqi --version <版本> \
   --entry uboot/ruijie-rg-ma3063.mbn=<u-boot.mbn> --entry uboot/ruijie-rg-ma3063-v3.mbn=<u-boot.mbn> \
   --url <下载地址> --out out/pkg
 ```
@@ -48,11 +53,13 @@ python3 mkpkg.py --bin out/arm/ipqi --version <版本> \
   （两种启动选择都测）；用 `fail.txt` 让某一份写失败，断言备用那份失败时正在用的那份没被擦过，
   正在用的那份失败后重试只写这一份。
 
-输入都是私有文件，用环境变量给出：`ROOTFS`、`ROOTFS_WGET`（可选）、`DUMP`、`UBOOT`、`MODEL`、`ARM_CC`。
+输入都是私有文件，用环境变量给出：`ROOTFS`、`ROOTFS_WGET`（可选）、`DUMP`、`UBOOT`、`MODEL`、`ARM_CC`、`A64_CC`。
+`ROOTFS64`（可选）给一个 64 位 OpenWrt 的 rootfs 时多跑第 7 节：在它的 busybox、uhttpd、uclient-fetch 下上传、下载、安装，
+确认运行的是包里的 aarch64 程序，包里这一份被改过时拒绝运行。
 不设下面这些时按 MR3000D-CI 跑；测别的机型时给出：`ENTRY`（包里的路径）、`MARKER_FILE` / `MARKER_TEXT`（原厂标记）、
 `LAYOUT`（整张分区表，每行 `名字 偏移 大小`，十六进制，按机器当时的分区名，互为备份的两份可以是对调的名字）、
 `EXTRA_ENTRY`（再放一个别的机型的 U-Boot，确认本机拿到的是自己那份）、`BAD_MODELS`（每行一个必须被拒绝的设备树型号）。
-需要 binfmt_misc 的 qemu-arm 带 F 标志（chroot 里才能用）。
+需要 binfmt_misc 的 qemu-arm（第 7 节还要 qemu-aarch64）带 F 标志（chroot 里才能用）。
 
 ## 任何固件都能装的机型（RAX3000Q(Y)）
 

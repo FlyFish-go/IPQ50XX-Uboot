@@ -12,7 +12,8 @@
 
 #define IPQI_PKG_MAGIC "IPQIPKG1"
 
-/* Load and SHA-256 check one entry of our own executable. Returns malloc'd
+/* Load and SHA-256 check one entry of the package (our own executable, or the
+ * file named by $IPQI_PKG). Returns malloc'd
  * bytes or NULL (with a reason in err). */
 uint8_t *ipqi_payload(const char *name, size_t *len, char *err, size_t errlen);
 const char *ipqi_pkg_version(void);

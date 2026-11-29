@@ -8,6 +8,15 @@
 
 static char version[49] = "unknown";
 
+/* The 32-bit ARM installer is the package itself. The aarch64 copy that the
+ * stub extracts for 64-bit kernels gets the package path in IPQI_PKG. */
+static FILE *open_pkg(void)
+{
+	const char *p = getenv("IPQI_PKG");
+
+	return fopen(p && *p ? p : "/proc/self/exe", "rb");
+}
+
 static uint32_t le32(const uint8_t *p)
 {
 	return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
@@ -39,7 +48,7 @@ void ipqi_sha256(const void *data, size_t len, uint8_t out[32])
 
 const char *ipqi_pkg_version(void)
 {
-	FILE *f = fopen("/proc/self/exe", "rb");
+	FILE *f = open_pkg();
 	long size;
 	uint32_t count, table;
 
@@ -52,7 +61,7 @@ const char *ipqi_pkg_version(void)
 
 uint8_t *ipqi_payload(const char *name, size_t *len, char *err, size_t errlen)
 {
-	FILE *f = fopen("/proc/self/exe", "rb");
+	FILE *f = open_pkg();
 	long size;
 	uint32_t count, table;
 	uint8_t e[88], *data = NULL, sum[32];

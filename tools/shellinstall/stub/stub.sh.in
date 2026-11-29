@@ -4,6 +4,8 @@
 # Gets the installer package (download, or upload from a browser), checks its
 # SHA-256, then starts it. Writes nothing outside $D.
 V='@VERSION@'; SHA='@SHA256@'; SIZE='@SIZE@'; URLS='@URLS@'
+# aarch64 copy inside the package: 4 KiB block, bytes, SHA-256 (empty: none)
+A64_BLK='@A64_BLK@'; A64_SIZE='@A64_SIZE@'; A64_SHA='@A64_SHA@'
 D=${IPQI_DIR:-/tmp/ipqi}
 say() { echo "[ipqi] $*"; }
 die() { say "$*"; exit 1; }
@@ -29,6 +31,7 @@ if [ -n "$IPQI_PORT" ]; then PORT=$IPQI_PORT; else
 fi
 cat > conf <<EOC
 SHA='$SHA'; SIZE='$SIZE'; PORT='$PORT'; D='$D'
+A64_BLK='$A64_BLK'; A64_SIZE='$A64_SIZE'; A64_SHA='$A64_SHA'
 EOC
 env | grep '^IPQI_SIM' | sed "s/=\(.*\)/='\1'/;s/^/export /" >> conf
 # bg <pidfile> <log> cmd...: detached from this shell, survives logout.
@@ -43,6 +46,26 @@ else
 fi
 EOB
 chmod 755 bg
+# run <args>: start the installer. The package is a static 32-bit ARM program.
+# 64-bit kernels often cannot run 32-bit programs at all (OpenWrt arm64
+# builds: "Exec format error"), so there the static aarch64 copy stored in
+# the package runs instead and reads the U-Boot images from the package.
+cat > run <<'EOR'
+#!/bin/sh
+. "$(dirname "$0")/conf"
+cd "$D" || exit 1
+if [ -n "$A64_SHA" ] && [ "$(uname -m)" = aarch64 ]; then
+	rm -f pkg64
+	dd if=pkg bs=4096 skip="$A64_BLK" 2>/dev/null | head -c "$A64_SIZE" > pkg64
+	s=$(sha256sum pkg64)
+	[ "${s%% *}" = "$A64_SHA" ] || { echo "安装包里的 64 位程序校验不对"; exit 1; }
+	chmod 755 pkg64
+	IPQI_PKG="$D/pkg" exec "$D/pkg64" "$@"
+fi
+chmod 755 pkg
+exec "$D/pkg" "$@"
+EOR
+chmod 755 run
 
 addr() {
 	a=$(ifconfig br-lan 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')
@@ -50,7 +73,7 @@ addr() {
 }
 
 start_pkg() {
-	chmod 755 pkg && ./bg pkg.pid pkg.log "$D/pkg" serve -p "$PORT" -d "$D"
+	./bg pkg.pid pkg.log "$D/run" serve -p "$PORT" -d "$D"
 }
 
 # get <url>: curl first, then busybox wget (old curl may fail TLS where wget
@@ -97,7 +120,7 @@ set -- $(sha256sum pkg.part)
 [ "$1" = "$SHA" ] || { rm -f pkg.part; echo "文件校验不对，请下载 @VERSION@ 的安装包"; exit 0; }
 mv pkg.part pkg; chmod 755 pkg
 echo ok
-./bg pkg.pid pkg.log sh -c "sleep 1; kill \$(cat $D/uhttpd.pid) 2>/dev/null; sleep 1; exec $D/pkg serve -p $PORT -d $D"
+./bg pkg.pid pkg.log /bin/sh -c "sleep 1; kill \$(cat $D/uhttpd.pid) 2>/dev/null; sleep 1; exec $D/run serve -p $PORT -d $D"
 EOC
 chmod 755 www/cgi-bin/up
 ln -sf "$D/conf" /tmp/ipqi-conf 2>/dev/null || cp conf /tmp/ipqi-conf

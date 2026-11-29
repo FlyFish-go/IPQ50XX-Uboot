@@ -9,6 +9,7 @@
 #   UBOOT         our U-Boot .mbn for the model
 #   MODEL         /proc/device-tree/model string of the unit
 #   ARM_CC        static ARM musl compiler
+#   A64_CC        static aarch64 musl compiler
 # Optional, for models other than the MR3000D-CI:
 #   ENTRY         package path of the U-Boot (profile .payload)
 #   MARKER_FILE   OEM marker file the profile reads, copied from ROOTFS
@@ -21,13 +22,15 @@
 #                 U-Boot), to prove the unit gets its own one
 #   TP_COMPAT     for an any-firmware profile: its compatible string; adds
 #                 section 6, the unit running third-party firmware
+#   ROOTFS64      optional: a 64-bit OpenWrt rootfs (aarch64 busybox, uhttpd,
+#                 uclient-fetch); adds section 7, the stub on an arm64 kernel
 # The stub, uhttpd and the upload CGI run chrooted into a copy of the stock
 # rootfs (user + mount namespace, no root needed), so /bin/sh is the OEM
 # busybox. Needs binfmt_misc qemu-arm with flags F (works inside a chroot),
 # unprivileged user namespaces, and python3, curl, unzip on the host.
 set -euo pipefail
 echo "qemu-sim: start"
-: "${ROOTFS:?}" "${DUMP:?}" "${UBOOT:?}" "${MODEL:?}" "${ARM_CC:?}"
+: "${ROOTFS:?}" "${DUMP:?}" "${UBOOT:?}" "${MODEL:?}" "${ARM_CC:?}" "${A64_CC:?}"
 ENTRY=${ENTRY:-uboot/cmcc-mr3000d-ci.mbn}
 MARKER_FILE=${MARKER_FILE:-/etc/openwrt_release}
 MARKER_TEXT=${MARKER_TEXT:-CMIOT-SR}
@@ -45,8 +48,8 @@ trap cleanup EXIT
 
 grep -q '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-arm || die "binfmt qemu-arm needs flag F for chroot"
 for p in $PORT $PORT2; do ss -ltn | grep -q "127.0.0.1:$p \|\*:$p \|0.0.0.0:$p " && die "port $p already in use (stale run?)"; done
-make -C "$HERE" -s ARM_CC="$ARM_CC"
-python3 "$HERE/mkpkg.py" --bin "$HERE/out/arm/ipqi" --version test \
+make -C "$HERE" -s ARM_CC="$ARM_CC" A64_CC="$A64_CC"
+python3 "$HERE/mkpkg.py" --bin "$HERE/out/arm/ipqi" --bin64 "$HERE/out/aarch64/ipqi" --version test \
 	--entry "$ENTRY=$UBOOT" ${EXTRA_ENTRY:+--entry "$EXTRA_ENTRY"} \
 	--url "http://127.0.0.1:9/dead.bin" --url "http://127.0.0.1:$PORT2/ipqi.bin" --out "$W/pkg"
 PKG=$W/pkg/ipqi-test.bin
@@ -66,6 +69,7 @@ inroot() { # root cmd...
 		exec chroot "$r" /bin/busybox env PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"' sh "$1" "$W" "${@:2}"
 }
 is_arm() { [ "$(od -An -tx1 -j18 -N2 "$1" | tr -d ' ')" = 2800 ]; }
+is_a64() { [ "$(od -An -tx1 -j18 -N2 "$1" | tr -d ' ')" = b700 ]; }
 R1=$W/root1
 mkroot "$ROOTFS" "$R1"
 
@@ -205,6 +209,7 @@ upload /etc/hostname | grep -q 大小不对 && ok "wrong-size upload rejected (O
 [ "$(upload "$PKG")" = ok ] && ok "package uploaded" || die "package uploaded"
 wait_api || die "installer did not take over the port"
 ok "installer took over port $PORT"
+[ ! -e "$W/run/pkg64" ] && ok "32-bit system runs the ARM program itself" || die "32-bit system runs the ARM program itself"
 [ "$(jget 'd["ready"]')" = True ] || { cat "$W/state.json"; die "checks not all passed"; }
 ok "all checks pass: $(jget 'd["model"]["title"]')"
 jget 'd["checks"][6]["detail"]' | grep -q 偏移较低 && ok "selector 0 detected (lower copy active)" || die "selector 0 detected (lower copy active)"
@@ -485,6 +490,51 @@ PY
 	ok "section 6 erased nothing but APPSBL"
 else
 	echo "SKIP 6: TP_COMPAT not set"
+fi
+
+# ---- 7. 64-bit OpenWrt (arm64 kernel without 32-bit support, e.g. our NSS
+# builds): the stub must run the aarch64 copy stored in the package.
+if [ -n "${ROOTFS64:-}" ]; then
+	grep -q '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64 || die "binfmt qemu-aarch64 needs flag F for chroot"
+	R3=$W/root64
+	mkroot "$ROOTFS64" "$R3"
+	is_a64 "$R3/bin/busybox" && [ "$(readlink "$R3/bin/sh")" = busybox ] && ok "64-bit rootfs: /bin/sh is aarch64 busybox" || die "64-bit rootfs: /bin/sh is aarch64 busybox"
+	if [ -n "${TP_COMPAT:-}" ]; then
+		tp "CMCC RAX3000Q" "$TP_COMPAT" lower; A1=0:appsbl_1; A0=0:appsbl
+	else
+		reset; A1=0:APPSBL_1; A0=0:APPSBL
+	fi
+	cp "$SIM/nand.bin" "$W/nand.64"
+	# 7a. Upload under OpenWrt uhttpd, then the full install.
+	rm -rf "$W/run"
+	run_stub "$R3" IPQI_NO_FETCH=1 | tee "$W/stub-upload64.log"
+	wait_page || die "no upload page (64-bit rootfs)"
+	upload "$W/bad.bin" | grep -q 校验不对 && ok "64-bit rootfs: tampered package rejected" || die "64-bit rootfs: tampered package rejected"
+	[ "$(upload "$PKG")" = ok ] && wait_api && [ "$(jget 'd["ready"]')" = True ] ||
+		{ cat "$W/run/pkg.log" "$W/state.json" 2>/dev/null; die "64-bit rootfs: upload, installer took over, all checks pass"; }
+	ok "64-bit rootfs: upload, installer took over, all checks pass"
+	is_a64 "$W/run/pkg64" && ! grep -q 'Exec format' "$W/run/pkg.log" && ok "64-bit rootfs: aarch64 copy cut out of the package and running" || die "64-bit rootfs: aarch64 copy running"
+	get_backup
+	post install; [ "$(jget 'd["result"]["code"]')" = ok ] || die "64-bit install: $(jget 'd["result"]')"
+	nandis "$W/nand.64" new new && order $A1 $A0 && ok "64-bit rootfs: both APPSBL written, spare first, nothing else changed" || die "64-bit rootfs: both APPSBL written"
+	post quit; stop
+	# 7b. Download with OpenWrt wget (uclient-fetch), first mirror dead.
+	cp "$W/nand.64" "$SIM/nand.bin"; rm -f "$SIM/write.log"
+	srv_start "$PKG"
+	rm -rf "$W/run"
+	run_stub "$R3" | tee "$W/stub-fetch64.log"
+	grep -q 安装包已就绪 "$W/stub-fetch64.log" && cmp -s "$W/run/pkg" "$PKG" && ok "64-bit rootfs: uclient-fetch download (dead mirror skipped), byte-identical" || die "64-bit rootfs: uclient-fetch download"
+	wait_api && [ "$(jget 'd["ready"]')" = True ] && is_a64 "$W/run/pkg64" && ok "64-bit rootfs: installer up after download" || die "64-bit rootfs: installer up after download"
+	post quit; stop
+	killpids "$W/srv.pid"
+	# 7c. A corrupted aarch64 copy (package edited after the stub checked it) is not run.
+	off=$(. "$W/run/conf"; echo $((A64_BLK * 4096 + 100)))
+	inroot "$R3" /bin/sh -c "cd $W/run && printf x | dd of=pkg bs=1 seek=$off conv=notrunc 2>/dev/null; ./run check" > "$W/run64bad.log" 2>&1 || true
+	grep -q '64 位程序校验不对' "$W/run64bad.log" && ok "64-bit rootfs: corrupted aarch64 copy refused" || { cat "$W/run64bad.log"; die "64-bit rootfs: corrupted aarch64 copy refused"; }
+	[ -e "$SIM/write.log" ] && die "section 7b/7c erased something"
+	ok "section 7b/7c erased nothing"
+else
+	echo "SKIP 7: ROOTFS64 not set"
 fi
 
 echo "qemu-sim: ALL $PASS PASS"

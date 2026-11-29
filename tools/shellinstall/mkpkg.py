@@ -2,20 +2,28 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build the installer package and the paste-in command for the stock shell.
 
-  mkpkg.py --bin out/arm/ipqi --version v0.2.1-si1 \
+  mkpkg.py --bin out/arm/ipqi --bin64 out/aarch64/ipqi --version v0.2.1-si1 \
            --entry uboot/cmcc-mr3000d-ci.mbn=path/to/u-boot.mbn \
            --url https://... [--url ...] --out out/pkg
 
 Writes <out>/ipqi-<version>.bin, <out>/stub.sh, <out>/command.txt.
-Layout of the appended data: see src/payload.h."""
+Layout of the appended data: see src/payload.h. With --bin64 the aarch64
+program is entry bin/aarch64, 4 KiB aligned, so the stub can cut it out with
+dd on a 64-bit kernel."""
 import argparse, base64, gzip, hashlib, os, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+A64_ENTRY = 'bin/aarch64'
+
+
+def elf_machine(b):
+    return struct.unpack_from('<H', b, 18)[0] if b[:4] == b'\x7fELF' and len(b) > 20 else None
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bin', required=True)
+    ap.add_argument('--bin64', help='static aarch64 build of the same program')
     ap.add_argument('--version', required=True)
     ap.add_argument('--entry', action='append', default=[], help='name=path')
     ap.add_argument('--url', action='append', default=[])
@@ -25,7 +33,18 @@ def main():
         raise SystemExit('version too long')
 
     data = bytearray(open(a.bin, 'rb').read())
+    if elf_machine(data) != 0x28:
+        raise SystemExit('--bin is not an ARM ELF')
     table = []
+    a64 = ('', '', '')
+    if a.bin64:
+        blob = open(a.bin64, 'rb').read()
+        if elf_machine(blob) != 0xb7:
+            raise SystemExit('--bin64 is not an aarch64 ELF')
+        data += b'\0' * (-len(data) % 4096)
+        table.append((A64_ENTRY, len(data), len(blob), hashlib.sha256(blob).digest()))
+        a64 = (str(len(data) // 4096), str(len(blob)), hashlib.sha256(blob).hexdigest())
+        data += blob
     for e in a.entry:
         name, path = e.split('=', 1)
         if len(name.encode()) > 47:
@@ -46,7 +65,8 @@ def main():
     stub = open(os.path.join(HERE, 'stub', 'stub.sh.in')).read()
     html = open(os.path.join(HERE, 'stub', 'upload.html')).read().strip()
     for k, v in (('@UPLOAD_HTML@', html), ('@VERSION@', a.version), ('@SHA256@', sha),
-                 ('@SIZE@', str(len(data))), ('@URLS@', ' '.join(a.url))):
+                 ('@SIZE@', str(len(data))), ('@URLS@', ' '.join(a.url)),
+                 ('@A64_BLK@', a64[0]), ('@A64_SIZE@', a64[1]), ('@A64_SHA@', a64[2])):
         stub = stub.replace(k, v)
     if "'" in ' '.join(a.url):
         raise SystemExit('quote in url')
