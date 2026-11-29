@@ -1,7 +1,7 @@
 # System installer (stage 2). `make` builds out/arm/ipqi with the static ARM
 # musl toolchain; mkpkg.py then appends the U-Boot images.
 ARM_CC ?= arm-openwrt-linux-muslgnueabi-gcc
-CFLAGS := -Os -static -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror
+CFLAGS := -Os -static -s -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror
 BB2 := ../bootbridge2/runtime
 SRC := src/ipqi_main.c src/ipqi_flash.c src/profile.c src/payload.c \
        $(BB2)/flash.c $(BB2)/flash_mtd.c $(BB2)/bootconfig.c $(BB2)/backup.c $(BB2)/sha256.c
