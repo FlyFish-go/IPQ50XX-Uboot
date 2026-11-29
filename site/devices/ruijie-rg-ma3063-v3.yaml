@@ -2,43 +2,50 @@ id: ruijie-rg-ma3063-v3
 order: 52
 vendor: 锐捷
 name: RG-MA3063 V3
-aliases: [RG-MA3063 硬件版本 3.00, mp03.5-c1]
+aliases: [RG-MA3063 硬件版本 3.00, RG-MA3063 2FEM, wuhu3, mp03.5-c1]
 soc: IPQ5018
 status: untested
 family: 锐捷 RG-MA3063
-summary: "硬件版本 3.00（原厂 CDT AP-MP03.5-C1）。只有一份第三方设备树，置信度低，没有任何实机验证。"
-brief: "只有一份第三方设备树，置信度低"
+summary: "硬件版本 3.00（俗称 2FEM，原厂 CDT AP-MP03.5-C1）。设备树已按原厂内核设备树逐项核对，系统内安装在一台真机的整机备份上做过模拟；U-Boot 还没有在实机上运行过。"
+brief: "按原厂设备树核对过，还没上过实机"
 artifact: ipq5018_ruijie_rg_ma3063_v3-untested
 hardware:
   - { label: 主板分类, value: "AP-MP03.5-C1，machid `0x8040004`" }
-  - { label: 闪存, value: "128 MiB NAND（见过三种型号）" }
-  - { label: 网络, value: "GE 口（LAN）+ QCA8337 交换芯片，复位 GPIO26" }
+  - { label: 闪存, value: "128 MiB NAND（见过的这台是 Winbond W25N01GW）" }
+  - { label: 网络, value: "GE 口（1 号口，LAN）+ QCA8337 交换芯片，复位 GPIO26" }
   - { label: 串口, value: "GPIO20/21（和 V1.00 的 GPIO28/29 不同）" }
+  - { label: 按键, value: "Reset GPIO33、Mesh GPIO34（低有效）" }
+  - { label: LED, value: "两组三色灯，全部低有效：蓝 17 / 红 19 / 绿 22，绿 31 / 红 32 / 蓝 38" }
+  - { label: 原厂 LAN 地址, value: "`192.168.10.1`" }
 warnings:
-  - "置信度低：设备树只来自一份第三方文件，我们没有看过这个版本的原厂设备树。"
-  - "LED 的 GPIO 可疑：第三方文件把 GPIO38 当 LED，而 V1.00 实机是 19/17/22/20。"
-  - "硬件版本由 CDT 里的 machid 决定，不是机身贴纸或 productid。machid 为 `0x8040004` 才是这个页面，V4 和 RG-MA3064（`0x8040104`）没有设备树，还没有构建（列在规划中）。"
-  - "和已验证的 V1.00 一样：原厂 U-Boot 有 `ipqboot_num` 开机计数，本 U-Boot 不复现；绝不要执行 `bootconfig set all`。"
+  - "U-Boot 还没在这个硬件版本上运行过。写入后如果开不了机，原厂启动程序不会自动退回原来的 U-Boot，只能用 TTL 或编程器救回。第一次安装请先保存好安装页给的备份，并找好能接 TTL 的人兜底。"
+  - "硬件版本由 CDT 里的 machid 决定，不看机身贴纸或 productid。machid 为 `0x8040004` 才是这个页面。V4 和 RG-MA3064（`0x8040104`，AP-MP03.5-C2）没有构建，安装程序会拒绝。"
+  - "和已验证的 V1.00 一样：原厂 U-Boot 有 `ipqboot_num` 开机计数（这台的环境里也有），本 U-Boot 不复现；装了以后不会自动回退到另一个槽。"
 tested:
-  - "离线检查：构建通过；设备树与第三方设备树、上游 OpenWrt 的设备树逐项对照过"
+  - "离线检查：构建通过；设备树和原厂固件里锐捷自己的 `mp03.5-c1` 内核设备树逐项对照：串口、NAND 引脚、MDIO、交换芯片复位、GE PHY 地址和网口灯、按键、LED 都一致"
+  - "原厂资料（来自一位用户的整机备份）：分区表（MIBIB）和 V1.00 完全相同；原厂 SBL 版本（BOOT.BF.3.3.1.1-00066）和已刷过本 U-Boot 的 MR3000D-CI 相同"
+  - "原厂 SSH：一位 V3 用户用和 V1.00 相同的工厂接口开启，并进到了 shellinstall-test.1 的安装页（当时不支持 V3，被拒绝）"
+  - "系统内安装（qemu 模拟，不碰设备）：用这份整机备份拼成模拟闪存，机器当时从第二个系统槽启动；核对、备份、两份 U-Boot 的写入顺序和读回、各种拒绝情况共 69 项通过；安装包同时带 V1.00 的 U-Boot 时，V3 拿到的是自己那份；V4 的设备树型号被拒绝"
 not_tested:
-  - "RAM 试跑（串口横幅、网口、救援页）"
-  - "闪存识别和 ECC"
+  - "实机运行：串口横幅、网口、救援页"
+  - "实机上的闪存识别和 ECC（V1.00 是同一型号闪存，已验证）"
   - "按键和 LED"
-  - "原厂分区表和启动槽机制"
-  - "安全启动状态"
-  - "`ipqboot_num` 是否同样存在"
-  - "MIBIB / 分区表是否和 V1.00 一致"
+  - "两个系统槽切换"
 slots:
   mechanism: bootconfig
-  note: "假设同已验证的 V1.00：BOOTCONFIG 双系统。V3 本身没有来源。"
+  note: "BOOTCONFIG 双系统，和 V1.00 相同（备份里两份 BOOTCONFIG 一致，rootfs 记录为 1）。和 V1.00 不同的是，这台的第二套 QSEE、DEVCFG、CDT 也是完整的。"
 install:
   method: ttl
+shell:
+  open: true
+  access: "系统内安装测试版 [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) 已加入 V3，步骤和 V1.00 相同：[开启 SSH](/install/shell#ma3063-stock-shell)、[安装](/install/shell#ma3063-install)。U-Boot 还没在 V3 实机上跑过，第一次安装请找好 TTL 兜底，装完请[告诉我们结果](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml)。"
 ttl:
   pins: GPIO20/21（和 V1.00 的 GPIO28/29 不同）
+  fdt: "0x4a984004"
 notes:
-  prepare: "确认你的机器是 V3：硬件版本由 CDT 里的 machid 决定（应为 `0x8040004`），不看机身贴纸。V4 和 RG-MA3064 不适用。"
-  rescue: "**不要**执行 `bootconfig set all`。LED 的 GPIO 可疑，记录每个灯的实际表现。"
+  prepare: "确认你的机器是 V3：硬件版本由 CDT 里的 machid 决定（应为 `0x8040004`），不看机身贴纸。在原厂命令行里 `cat /proc/device-tree/model` 应该以 `AP-MP03.5-C1` 结尾。V4 和 RG-MA3064 不适用。"
+  rescue: "**不要**执行 `bootconfig set all`。记录每个灯的实际表现。"
 links:
   - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
+  - { text: 系统内安装测试版 shellinstall-test.2, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2" }
   - { text: 提交试跑报告, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml" }

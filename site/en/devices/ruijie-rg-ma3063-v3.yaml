@@ -1,41 +1,51 @@
 vendor: Ruijie
 family: Ruijie RG-MA3063
-summary: Hardware version 3.00 (stock CDT AP-MP03.5-C1). There is only one third-party device tree and confidence is low. Nothing was verified on real hardware.
-brief: Only one third-party device tree, low confidence
+summary: Hardware version 3.00 (known as "2FEM", stock CDT AP-MP03.5-C1). The device tree was checked item by item against the stock kernel device tree, and the in-system install was simulated on a full backup of a real unit. U-Boot has not run on real hardware yet.
+brief: Checked against the stock device tree, not yet run on real hardware
 hardware:
 - label: Board class
   value: AP-MP03.5-C1, machid `0x8040004`
 - label: Flash
-  value: 128 MiB NAND (three types seen)
+  value: 128 MiB NAND (Winbond W25N01GW on the unit we saw)
 - label: Network
-  value: GE port (LAN) + QCA8337 switch, reset GPIO26
+  value: GE port (port 1, LAN) + QCA8337 switch, reset GPIO26
 - label: Serial console
   value: GPIO20/21 (different from GPIO28/29 on V1.00)
+- label: Buttons
+  value: Reset GPIO33, Mesh GPIO34 (active low)
+- label: LEDs
+  value: 'Two RGB groups, all active low: blue 17 / red 19 / green 22, green 31 / red 32 / blue 38'
+- label: Stock LAN address
+  value: '`192.168.10.1`'
 warnings:
-- 'Low confidence: the device tree comes from a single third-party file and we have not seen the stock device tree for this version.'
-- 'The LED GPIOs are suspect: the third-party file uses GPIO38 for an LED, while V1.00 uses 19/17/22/20 on real hardware.'
-- The hardware version is determined by the machid in the CDT, not by the label on the bottom of the router or by productid. Only machid `0x8040004` is this page. V4 and RG-MA3064 (`0x8040104`) have no device tree and no build yet (listed as planned).
-- 'As on the verified V1.00: stock U-Boot has an `ipqboot_num` boot counter that this U-Boot does not reproduce. Never run `bootconfig set all`.'
+- 'U-Boot has not run on this hardware version yet. If the unit does not boot after the write, the stock boot chain does not fall back to the old U-Boot by itself, and only TTL or a programmer can recover it. For the first install, save the backup the install page gives you and have someone with TTL ready.'
+- The hardware version is determined by the machid in the CDT, not by the label on the bottom of the router or by productid. Only machid `0x8040004` is this page. V4 and RG-MA3064 (`0x8040104`, AP-MP03.5-C2) have no build, and the installer refuses them.
+- 'As on the verified V1.00: stock U-Boot has an `ipqboot_num` boot counter (also present in this unit''s environment) that this U-Boot does not reproduce, so after installing it there is no automatic fallback to the other slot.'
 tested:
-- 'Offline checks: build succeeds; the device tree was compared item by item with the third-party device tree and the upstream OpenWrt device tree'
+- 'Offline checks: build succeeds; the device tree was compared item by item with Ruijie''s own `mp03.5-c1` kernel device tree from the stock firmware: console, NAND pins, MDIO, switch reset, GE PHY address and port LED, buttons and LEDs all match'
+- 'Stock data (from a user''s full backup): the partition table (MIBIB) is identical to V1.00; the stock SBL version (BOOT.BF.3.3.1.1-00066) is the same as on the MR3000D-CI, which already runs this U-Boot'
+- 'Stock SSH: a V3 user enabled it with the same factory endpoint as on V1.00 and reached the install page of shellinstall-test.1 (which refused V3)'
+- 'In-system install (qemu simulation, no device touched): simulated flash built from that full backup, with the unit booted from the second system slot; checks, backup, write order and read-back of both U-Boot copies and every refusal case, 69 checks passed; with the V1.00 U-Boot also in the package, V3 gets its own one; the V4 device tree model is refused'
 not_tested:
-- RAM trial (serial banner, network port, rescue page)
-- Flash detection and ECC
+- 'On real hardware: serial banner, network ports, rescue page'
+- Flash detection and ECC on real hardware (V1.00 uses the same flash and is verified)
 - Buttons and LEDs
-- Stock partition table and boot slot mechanism
-- Secure boot state
-- Whether `ipqboot_num` is present as well
-- Whether MIBIB / the partition table is the same as on V1.00
+- Switching between the two system slots
 slots:
-  note: 'Assumed to be the same as the verified V1.00: BOOTCONFIG dual system. There is no source for V3 itself.'
+  note: BOOTCONFIG dual system, the same as V1.00 (both BOOTCONFIG copies in the backup agree, rootfs record is 1). Unlike V1.00, the second set of QSEE, DEVCFG and CDT is complete on this unit.
+shell:
+  open: true
+  access: 'The in-system install test build [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) now covers V3, with the same steps as V1.00: [enable SSH](/install/shell#ma3063-stock-shell), [install](/install/shell#ma3063-install). U-Boot has not run on a real V3 yet: for the first install, have TTL ready as a fallback, and please [report the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).'
 ttl:
   pins: GPIO20/21 (different from GPIO28/29 on V1.00)
 notes:
-  prepare: 'Confirm that your unit is V3: the hardware version is determined by the machid in the CDT (it should be `0x8040004`), not by the label on the bottom of the router. V4 and RG-MA3064 do not apply.'
-  rescue: '**Do not** run `bootconfig set all`. The LED GPIOs are suspect; record what each LED actually does.'
+  prepare: 'Confirm that your unit is V3: the hardware version is determined by the machid in the CDT (it should be `0x8040004`), not by the label on the bottom of the router. In the stock shell, `cat /proc/device-tree/model` should end in `AP-MP03.5-C1`. V4 and RG-MA3064 do not apply.'
+  rescue: '**Do not** run `bootconfig set all`. Record what each LED actually does.'
 links:
 - text: IPQ50XX-Uboot repository
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot
+- text: In-system install test build shellinstall-test.2
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2
 - text: Submit a trial report
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml
-aliases: [RG-MA3063 hardware version 3.00, mp03.5-c1]
+aliases: [RG-MA3063 hardware version 3.00, RG-MA3063 2FEM, wuhu3, mp03.5-c1]

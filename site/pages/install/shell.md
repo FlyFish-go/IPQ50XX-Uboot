@@ -1,11 +1,11 @@
 ---
 title: 系统内安装（Telnet / SSH）
-description: 不拆机、在原厂系统里安装 U-Boot。测试版 shellinstall-test.1 只支持锐捷 RG-MA3063 硬件 1.00。
+description: 不拆机、在原厂系统里安装 U-Boot。测试版 shellinstall-test.2 支持锐捷 RG-MA3063 硬件 1.00 和 V3（2FEM）。
 ---
 
 # 系统内安装（Telnet / SSH）
 
-系统内安装测试版 [shellinstall-test.1](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1) 已发布，**只支持锐捷 RG-MA3063 硬件 1.00**，[步骤见下](#ma3063-install)。其他机型还没开放，按机型页上写的方式：H3C 用 [BootBridge 网页安装](/install/bootbridge)，其他机型用 [TTL 串口安装](/install/ttl)。
+系统内安装测试版 [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) 已发布，**支持锐捷 RG-MA3063 硬件 1.00 和 V3（2FEM）**，两种机器用同一条命令，安装程序自己识别，[步骤见下](#ma3063-install)。硬件 1.00 在台架样机上实测过；V3 只在一台真机的整机备份上做过模拟，U-Boot 还没在 V3 实机上跑过，见 [V3 机型页](/devices/ruijie-rg-ma3063-v3)。其他机型还没开放，按机型页上写的方式：H3C 用 [BootBridge 网页安装](/install/bootbridge)，其他机型用 [TTL 串口安装](/install/ttl)。
 
 ## 是什么
 
@@ -70,19 +70,21 @@ RG-MA3063 硬件 1.00 样机已通过工厂接口开启原厂系统的 SSH 和 T
 - 样机资料：硬件 1.00，AP-MP02.1，machid `0x8040000`。本次读取的系统标识为 `wuhu-cmcc-main`，内核为 `4.4.60`，编译时间为 2022-01-13；本次没有重新核对完整原厂固件版本号。
 - 开启前 22/23 端口均拒绝连接；接口返回成功后两者开放，SSH 和 Telnet 都能以 `admin` 登录，root 权限已确认。
 - 断电重启后 22/23 又拒绝连接，重新访问工厂地址后恢复。
-- 没有测试 V3、V4、MA3064 或其他固件版本。
+- 我们没有在 V3、V4、MA3064 或其他固件版本上测试。一位 V3 用户用同样的方法开启了 SSH，并运行了 shellinstall-test.1 的安装命令：安装页正常打开，因为 test.1 不支持 V3 而拒绝写入。
 
 方法来源：[锐捷 RG-MA3063 开启 SSH 的方法](https://blog.kokomi.me/posts/enable-ssh-for-rg-ma3063/)。以上范围内的结果已由项目维护者在样机上复现。
 
 ### 安装测试版 { #ma3063-install }
 
-先完成上面的「开启与登录」，然后：
+先完成上面的「开启与登录」。可以先执行 `cat /proc/device-tree/model` 看是哪种主板：以 `AP-MP02.1` 结尾是硬件 1.00，以 `AP-MP03.5-C1` 结尾是 V3，以 `AP-MP03.5-C2` 结尾是 V4（不支持，安装程序会拒绝）。然后：
 
-1. 打开 [shellinstall-test.1 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1)，把 `command.txt` 的**全部内容**复制粘贴到 SSH 里回车。它有几十行，是一条命令。
-2. 命令会先试着从 GitHub、Gitee 下载安装包。路由器连不上外网时，会提示打开上传页：把发布页上的 `ipqi-shellinstall-test.1.bin` 下载到电脑，再在上传页选择它。页面地址以命令输出为准，一般是 `http://192.168.10.1:8089/`。
+1. 打开 [shellinstall-test.2 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2)，把 `command.txt` 的**全部内容**复制粘贴到 SSH 里回车。它有几十行，是一条命令。
+2. 命令会先试着从 GitHub、Gitee 下载安装包。路由器连不上外网时，会提示打开上传页：把发布页上的 `ipqi-shellinstall-test.2.bin` 下载到电脑，再在上传页选择它。页面地址以命令输出为准，一般是 `http://192.168.10.1:8089/`。
 3. 安装页上依次：看核对结果 → 生成备份并下载保存 → 写入 → 重启。
 
 重启后 SSH 会关闭，原厂系统照常启动。备份里有这台机器的校准数据和 MAC，不要上传到网上。
+
+**V3 用户注意：** U-Boot 还没在 V3 实机上运行过。写入后如果开不了机，只能用 TTL 或编程器救回。第一次安装前请把备份保存好，并找好能接 TTL 的人兜底；装完不管成不成功，都请[告诉我们](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml)。
 
 ### 台架上的系统内安装 { #ma3063-bench }
 

@@ -50,6 +50,8 @@ devices/<id>.yaml fields
     warnings, differences, tested, not_tested, recovery   lists of short texts
     hardware                   list of {label, value}
     slots.mechanism/note, slot_select, rescue.how/address, shell.access
+    shell.open                 true = the in-system installer supports this model; the
+                               section then shows only shell.access, not "being researched"
     links                      list of {text, url}
     photos                     list of {file, caption, credit}; file is under static/img/.
                                Only our own photos or freely licensed ones, with the
@@ -851,11 +853,15 @@ def facts_of(d, route, releases):
 def status_line(d, route):
     if route == 'trial':
         parts = [f'<span class="dot untested"></span><b>{T(*DEVICE_STATUS["untested"])}</b>',
+                 T('RAM 试跑，或系统内安装测试版', 'RAM trial, or the in-system install test build')
+                 if d.get('shell', {}).get('open') else
                  T('只能 RAM 试跑，不写闪存', 'RAM trial only, no flash writes')]
     else:
         parts = [f'<span class="dot"></span><b>{T(*DEVICE_STATUS[d["status"]])}</b>',
                  T('BootBridge 网页安装，不用拆机', 'BootBridge web install, no need to open the case')
-                 if route == 'web' else T('TTL 串口安装，要拆机', 'TTL serial install, open the case')]
+                 if route == 'web' else
+                 T('TTL 串口安装，或系统内安装（不用拆机）', 'TTL serial install, or in-system install (no need to open the case)')
+                 if d.get('shell', {}).get('open') else T('TTL 串口安装，要拆机', 'TTL serial install, open the case')]
     if d.get('soc'):
         parts.append(esc(d['soc']))
     if d.get('slots'):
@@ -871,7 +877,15 @@ def device_page(d, releases):
     al = aliases_of(d)
     if al:
         out.append(f'<p class="sub">{T("也叫", "Also called")} {esc(T("、", " / ").join(al))}</p>')
-    if route == 'trial':
+    if route == 'trial' and d.get('shell', {}).get('open'):
+        out.append(T('<p class="caution"><strong>未验证。</strong>这块板的 U-Boot 还没有人在真机上跑过，'
+                     '<a href="#shell">系统内安装</a>测试版已经可以装，但写坏了只能用 TTL 或编程器救回。'
+                     '第一次请找好能接 TTL 的人兜底；能接 TTL 的话，先按下面的步骤在内存里试跑一次更稳妥。</p>',
+                     '<p class="caution"><strong>Untested.</strong> Nobody has run this board\'s U-Boot on real '
+                     'hardware yet. The <a href="#shell">in-system install</a> test build can install it, but a failed write '
+                     'can only be recovered with TTL or a programmer. For the first install, have someone with TTL '
+                     'ready; if you can connect TTL, a RAM trial with the steps below first is safer.</p>'))
+    elif route == 'trial':
         out.append(T('<p class="caution"><strong>未验证，不要写进闪存。</strong>这块板有构建，但还没有人在真机上跑过。'
                      '下面的步骤只把 U-Boot 放进内存里运行一次，断电就回到原样。</p>',
                      '<p class="caution"><strong>Untested; do not write to flash.</strong> This board has a build, but '
@@ -966,15 +980,19 @@ def device_page(d, releases):
     if route != 'web':
         out.append(T('<h2 id="shell">系统内安装</h2>', '<h2 id="shell">In-system install</h2>'))
         clue = d.get('shell', {}).get('access')
-        out.append(text_block(T('不拆机、在原厂系统里用 Telnet / SSH 安装的方式还在调研，这台机器还没有开放。',
-                                'Installing from the stock system over Telnet / SSH without opening the case is still '
-                                'being researched and is not available for this model yet.')
-                              + (T(f'目前的线索：{clue}', f'Current lead: {clue}') if clue else
-                                 T(f'还不知道怎么在它的原厂系统里拿到 root。知道的话欢迎[告诉我们]({LINKS["issues"]})。',
-                                   f'We do not know how to get root on its stock system yet. If you do, please '
-                                   f'[tell us]({LINKS["issues"]}).'))
-                              + T('进展见[系统内安装](/install/shell)。',
-                                  'See [In-system install](/install/shell) for progress.')))
+        if d.get('shell', {}).get('open'):
+            out.append(text_block(clue + T('步骤和各机型进展见[系统内安装](/install/shell)。',
+                                           ' See [In-system install](/install/shell) for the steps and progress by model.')))
+        else:
+            out.append(text_block(T('不拆机、在原厂系统里用 Telnet / SSH 安装的方式还在调研，这台机器还没有开放。',
+                                    'Installing from the stock system over Telnet / SSH without opening the case is still '
+                                    'being researched and is not available for this model yet.')
+                                  + (T(f'目前的线索：{clue}', f'Current lead: {clue}') if clue else
+                                     T(f'还不知道怎么在它的原厂系统里拿到 root。知道的话欢迎[告诉我们]({LINKS["issues"]})。',
+                                       f'We do not know how to get root on its stock system yet. If you do, please '
+                                       f'[tell us]({LINKS["issues"]}).'))
+                                  + T('进展见[系统内安装](/install/shell)。',
+                                      'See [In-system install](/install/shell) for progress.')))
 
     if d.get('recovery'):
         out.append(T('<h2 id="recovery">出问题怎么办</h2>', '<h2 id="recovery">Troubleshooting</h2>'))

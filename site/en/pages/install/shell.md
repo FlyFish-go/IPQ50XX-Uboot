@@ -1,11 +1,11 @@
 ---
 title: In-system install (Telnet / SSH)
-description: Install U-Boot from the stock system without opening the case. Test build shellinstall-test.1 supports only the Ruijie RG-MA3063 hardware 1.00.
+description: Install U-Boot from the stock system without opening the case. Test build shellinstall-test.2 supports the Ruijie RG-MA3063 hardware 1.00 and V3 (2FEM).
 ---
 
 # In-system install (Telnet / SSH)
 
-The in-system install test build [shellinstall-test.1](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1) is released and **supports only the Ruijie RG-MA3063 hardware 1.00**; [steps below](#ma3063-install). Other models are not open yet; use the method on the model page: [BootBridge web install](/install/bootbridge) for H3C, [TTL serial install](/install/ttl) for other models.
+The in-system install test build [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) is released and **supports the Ruijie RG-MA3063 hardware 1.00 and V3 (2FEM)**. Both use the same command; the installer detects which one it runs on. [Steps below](#ma3063-install). Hardware 1.00 was tested on our bench unit; V3 was only simulated on a full backup of a real unit, and U-Boot has not run on a real V3 yet, see the [V3 model page](/devices/ruijie-rg-ma3063-v3). Other models are not open yet; use the method on the model page: [BootBridge web install](/install/bootbridge) for H3C, [TTL serial install](/install/ttl) for other models.
 
 ## What it is
 
@@ -70,19 +70,21 @@ On our RG-MA3063 hardware 1.00 unit, the factory endpoint enabled SSH and Telnet
 - Recorded hardware: revision 1.00, AP-MP02.1, machid `0x8040000`. The system identifier read during this test was `wuhu-cmcc-main`; the kernel was `4.4.60`, built on 2022-01-13. The full stock firmware version was not rechecked during this test.
 - Ports 22 and 23 refused connections before activation and opened after the endpoint returned success. Both SSH and Telnet accept the `admin` login, and root privileges were confirmed.
 - After a power cycle, ports 22 and 23 refused connections again; opening the factory address again restored them.
-- V3, V4, MA3064 and other firmware versions were not tested.
+- We did not test V3, V4, MA3064 or other firmware versions. A V3 user enabled SSH the same way and ran the shellinstall-test.1 install command: the install page opened normally and refused to write because test.1 did not support V3.
 
 Method source: [Enabling SSH on the Ruijie RG-MA3063](https://blog.kokomi.me/posts/enable-ssh-for-rg-ma3063/). The results within the scope above were reproduced on the project maintainer's unit.
 
 ### Install the test build { #ma3063-install }
 
-First complete "Enable and log in" above, then:
+First complete "Enable and log in" above. You can run `cat /proc/device-tree/model` to see the board: ending in `AP-MP02.1` is hardware 1.00, `AP-MP03.5-C1` is V3, `AP-MP03.5-C2` is V4 (not supported, the installer refuses it). Then:
 
-1. Open the [shellinstall-test.1 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1), copy **the whole content** of `command.txt`, paste it into SSH and press Enter. It is several dozen lines, but it is one command.
-2. The command first tries to download the package from GitHub and Gitee. If the router has no internet access, it asks you to open an upload page: download `ipqi-shellinstall-test.1.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://192.168.10.1:8089/`.
+1. Open the [shellinstall-test.2 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2), copy **the whole content** of `command.txt`, paste it into SSH and press Enter. It is several dozen lines, but it is one command.
+2. The command first tries to download the package from GitHub and Gitee. If the router has no internet access, it asks you to open an upload page: download `ipqi-shellinstall-test.2.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://192.168.10.1:8089/`.
 3. On the install page: read the checks → create the backup and download it → write → reboot.
 
 After the reboot SSH is closed and the stock system starts as usual. The backup holds this unit's calibration data and MACs; do not upload it anywhere.
+
+**V3 users:** U-Boot has not run on a real V3 yet. If the unit does not boot after the write, only TTL or a programmer can recover it. Before the first install, save the backup and have someone with TTL ready; whether it works or not, please [tell us](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).
 
 ### In-system install on the bench { #ma3063-bench }
 

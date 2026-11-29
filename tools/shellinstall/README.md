@@ -1,6 +1,6 @@
 # 系统内安装（原型）
 
-给没有可用官方升级包的机型用：在原厂系统的 root 命令行里粘贴一段命令，然后在浏览器里完成核对、备份、写入。测试版 `shellinstall-test.1` 只开放锐捷 RG-MA3063 硬件 1.00（台架一台样机验收）；`profile.c` 里的 MR3000D-CI 还没上过真机，发布包里不带它的 U-Boot，安装程序会拒绝。
+给没有可用官方升级包的机型用：在原厂系统的 root 命令行里粘贴一段命令，然后在浏览器里完成核对、备份、写入。测试版 `shellinstall-test.2` 开放锐捷 RG-MA3063 硬件 1.00（台架一台样机验收）和 V3（AP-MP03.5-C1，只在一台真机的整机备份上做过 qemu 模拟，U-Boot 还没上过 V3 实机）。一个安装包带多个机型的 U-Boot，安装程序按设备树型号和原厂标记挑对应的那份，所以各机型粘贴的是同一条命令。`profile.c` 里的 MR3000D-CI 还没上过真机，发布包里不带它的 U-Boot，安装程序会拒绝。
 
 ## 流程
 
@@ -22,8 +22,11 @@
 ```bash
 make ARM_CC=arm-openwrt-linux-muslgnueabi-gcc
 python3 mkpkg.py --bin out/arm/ipqi --version <版本> \
-  --entry uboot/cmcc-mr3000d-ci.mbn=<u-boot.mbn> --url <下载地址> --out out/pkg
+  --entry uboot/ruijie-rg-ma3063.mbn=<u-boot.mbn> --entry uboot/ruijie-rg-ma3063-v3.mbn=<u-boot.mbn> \
+  --url <下载地址> --out out/pkg
 ```
+
+`--entry` 的路径要和 `profile.c` 里该机型的 `.payload` 一致。
 
 ## 测试（qemu，不碰设备）
 
@@ -42,6 +45,9 @@ python3 mkpkg.py --bin out/arm/ipqi --version <版本> \
   正在用的那份失败后重试只写这一份。
 
 输入都是私有文件，用环境变量给出：`ROOTFS`、`ROOTFS_WGET`（可选）、`DUMP`、`UBOOT`、`MODEL`、`ARM_CC`。
+不设下面这些时按 MR3000D-CI 跑；测别的机型时给出：`ENTRY`（包里的路径）、`MARKER_FILE` / `MARKER_TEXT`（原厂标记）、
+`LAYOUT`（整张分区表，每行 `名字 偏移 大小`，十六进制，按机器当时的分区名，互为备份的两份可以是对调的名字）、
+`EXTRA_ENTRY`（再放一个别的机型的 U-Boot，确认本机拿到的是自己那份）、`BAD_MODELS`（每行一个必须被拒绝的设备树型号）。
 需要 binfmt_misc 的 qemu-arm 带 F 标志（chroot 里才能用）。
 
 ## 加一个机型

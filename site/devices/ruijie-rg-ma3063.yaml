@@ -27,7 +27,7 @@ not_tested:
   - "LED、Reset 和 Mesh 按键"
   - "拔网线后救援页自动换口"
   - "MAC 从 ART 读取的路径（样机环境变量里本来就有 MAC）"
-  - "硬件版本 V3 / V4 / MA3064：见各自页面"
+  - "硬件版本 V3（2FEM）/ V4 / MA3064：见各自页面"
   - "其他样机上的系统内安装"
 differences:
   - "**没有自动回退到另一个槽。** 原厂 U-Boot 在每次不被打断的自动启动时，把环境变量 `ipqboot_num` 加一并保存；超过 5 次还没有健康启动，就切换到另一个系统槽并重启，原厂 Linux 在正常启动后把它清零。本 U-Boot 不读也不写 `ipqboot_num`，所以装了本 U-Boot 以后，启动但从不健康的系统不会自动回退，内核崩溃也不会自动恢复，要用救援页处理。"
@@ -43,7 +43,8 @@ slots:
 install:
   method: ttl
 shell:
-  access: "工厂接口开启 SSH 和 Telnet 已在样机实测，`admin` 登录实际为 root；重启后两者都会关闭，每次重启后要重新开启。[开启步骤与验证范围](/install/shell#ma3063-stock-shell)。系统内安装测试版 [shellinstall-test.1](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1) 已发布，不拆机就能装，[步骤](/install/shell#ma3063-install)；写入失败仍需 TTL 救回。"
+  open: true
+  access: "工厂接口开启 SSH 和 Telnet 已在样机实测，`admin` 登录实际为 root；重启后两者都会关闭，每次重启后要重新开启。[开启步骤与验证范围](/install/shell#ma3063-stock-shell)。系统内安装测试版 [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) 已发布（V1.00 装的仍是 v0.2.0 的 U-Boot，和 test.1 相同），不拆机就能装，[步骤](/install/shell#ma3063-install)；写入失败仍需 TTL 救回。"
 ttl:
   voltage: 1.8 V
   pins: GPIO28/29
@@ -61,4 +62,4 @@ recovery:
   - 启动程序本身损坏时，需要 TTL 加 RAM 试跑包重新进救援页，或者用编程器；先到 QQ 群 1131957442 联系维护者。
 links:
   - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
-  - { text: 系统内安装测试版 shellinstall-test.1, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.1" }
+  - { text: 系统内安装测试版 shellinstall-test.2, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2" }
