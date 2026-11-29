@@ -17,6 +17,10 @@
 
 只写 APPSBL 两份，其余分区和原厂系统都不动。程序只在 `/tmp/ipqi` 里运行。
 
+OpenWrt 一类的第三方固件默认的 busybox 没有 `base64`，上面那条命令跑不了。这类系统用 `command-openwrt.txt` 里的一行：
+用系统自带的 `wget`（uclient-fetch）下载和安装包放在一起发布的 `stub.sh`，用 `sha256sum` 核对后运行，后面的流程一样。
+每个下载地址一行，第一行不通时换下一行。
+
 ## 构建
 
 ```bash

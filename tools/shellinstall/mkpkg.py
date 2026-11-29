@@ -59,6 +59,14 @@ def main():
     cmd = "echo '%s' | base64 -d | gunzip | sh\n" % '\n'.join(
         b64[i:i + 76] for i in range(0, len(b64), 76))
     open(os.path.join(a.out, 'command.txt'), 'w').write(cmd)
+    # OpenWrt-style firmware has no busybox base64 (off by default) but has
+    # wget (uclient-fetch) and sha256sum: fetch stub.sh itself, published
+    # next to the package, check it and run it. One line per mirror.
+    ssha = hashlib.sha256(stub.encode()).hexdigest()
+    lines = ["cd /tmp && rm -f ipqi-stub.sh && wget -O ipqi-stub.sh %s/stub.sh && "
+             "echo '%s  ipqi-stub.sh' | sha256sum -c && sh ipqi-stub.sh\n" % (u.rsplit('/', 1)[0], ssha)
+             for u in a.url]
+    open(os.path.join(a.out, 'command-openwrt.txt'), 'w').write(''.join(lines))
     print('package %s  %d bytes  sha256 %s' % (pkg, len(data), sha))
     print('command %d bytes' % len(cmd))
 
