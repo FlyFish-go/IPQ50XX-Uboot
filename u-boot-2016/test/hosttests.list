@@ -73,4 +73,5 @@ run  test/ubi_trimffs_hosttest.sh
 run  test/oemdata_restore_hosttest.sh
 run  test/slot_xiaomi_hosttest.sh
 run  test/s17c_vlan_hosttest.sh
+run  test/slot_once_hosttest.sh
 run  test/slot_probe_kver_hosttest.sh

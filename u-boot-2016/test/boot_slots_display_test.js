@@ -60,6 +60,12 @@ async function render(slots, language, extra = {}) {
                 return { status: 200, ok: true, json: async () => ({ slots, ...extra }) };
             }
             if (url === '/boot/default') { return { status: 200, ok: true, json: async () => ({ status: 'ok', default: 'rootfs', can_change: true, locked: false }) }; }
+            if (url === '/boot/once') {
+                const target = options.body.values.target;
+                commands.push('once ' + target);
+                if (extra.onceReply) return { status: 409, ok: false, json: async () => extra.onceReply };
+                return { status: 200, ok: true, json: async () => ({ status: 'ok', target, rebooting: true }) };
+            }
             if (url === '/webterm/exec') {
                 const cmd = options.body.values.cmd;
                 commands.push(cmd);
@@ -150,5 +156,29 @@ function findLine(root, prefix) {
     const genericDefaults = generic.inner.findAll('input').filter(input => input.type === 'checkbox');
     assert(genericDefaults.length === 2 && genericDefaults.every(c => c.disabled !== true), 'set-as-default must stay usable');
 
-    console.log('PASS: plain partition names, capacities, release-text + kernel identity rows, unread slots, release-file version display, safe text rendering, name-derived bootipq commands, generic boards without boot-once');
+    // BOOTCONFIG boards with boot-once: the button asks /boot/once, never bootipq.
+    const slotsOnce = [
+        { name: 'rootfs', slot: 1, physical_index: 2, offset: '0x3900000', size: '0x3000000', known: true, type: 'OpenWrt',
+          version: 'OpenWrt 24.10.0', kernel: '6.6.73', boot_command: '' },
+        { name: 'rootfs_1', slot: 0, physical_index: 1, offset: '0x900000', size: '0x3000000', known: true, type: 'Other',
+          version: 'QSDK', kernel: '4.4.60', boot_command: '' }
+    ];
+    const once = await render(slotsOnce, 'zh-cn', { boot_supported: true, boot_method: 'reset_once', default_supported: true, read_only: false });
+    assert(once.inner.textContent.includes('只在这一次开机进入该系统'));
+    const onceBoot = once.inner.findAll('button').filter(button => button.textContent.startsWith('启动 '));
+    assert(onceBoot.length === 2 && onceBoot.every(b => b.hidden === false && b.disabled === false));
+    await onceBoot[1].onclick();
+    assert.deepStrictEqual(once.commands, ['once rootfs_1']);
+    assert(once.inner.textContent.includes('路由器正在重启，本次开机进入 rootfs_1'));
+    assert(onceBoot.every(b => b.disabled === true), 'no second request while the router restarts');
+
+    const onceFail = await render(slotsOnce, 'en', { boot_supported: true, boot_method: 'reset_once', default_supported: true, read_only: false,
+        onceReply: { status: 'partial', error: 'boot_once_not_saved', errno: -5 } });
+    const failBoot = onceFail.inner.findAll('button').filter(button => button.textContent.startsWith('Boot '));
+    await failBoot[1].onclick();
+    assert(onceFail.inner.textContent.includes('Boot failed: boot_once_not_saved'));
+    assert(onceFail.inner.findAll('input').filter(i => i.type === 'checkbox').every(c => c.disabled === true),
+        'a partial boot-once write locks set-as-default too');
+
+    console.log('PASS: plain partition names, capacities, release-text + kernel identity rows, unread slots, release-file version display, safe text rendering, name-derived bootipq commands, generic boards without boot-once, boot-once by reset');
 })().catch(error => { console.error(error); process.exitCode = 1; });

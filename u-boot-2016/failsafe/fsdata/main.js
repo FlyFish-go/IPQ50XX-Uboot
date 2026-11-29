@@ -9284,7 +9284,12 @@ const bootSlotsManager = (() => {
             refresh.onclick = () => init();
             inner.appendChild(refresh);
             const hint = document.createElement('p');
-            hint.textContent = data.boot_supported === false && data.read_only !== true
+            const resetOnce = data.boot_method === 'reset_once';
+            hint.textContent = resetOnce
+                ? (zh()
+                    ? '点“启动”会立即重启路由器，只在这一次开机进入该系统，之后再重启回到默认系统；设为默认则以后每次开机都进入它。'
+                    : 'Boot restarts the router now and starts that system for this one startup; the next restart returns to the default. Set as default to start it every time.')
+                : data.boot_supported === false && data.read_only !== true
                 ? (zh()
                     ? '设为默认后，重启路由器即启动该系统。'
                     : 'After setting a default, restart the router to boot that system.')
@@ -9352,6 +9357,28 @@ const bootSlotsManager = (() => {
                     operationBusy = true;
                     bootButtons.forEach(b => { b.disabled = true; });
                     status.textContent = (zh() ? '正在请求启动 ' : 'Requesting boot of ') + slot.name;
+                    if (resetOnce) {
+                        const onceForm = new FormData();
+                        onceForm.append('target', slot.name);
+                        try {
+                            const response = await fetch('/boot/once', { method: 'POST', body: onceForm });
+                            const result = await response.json();
+                            if (!response.ok || result.status !== 'ok') {
+                                if (result.status === 'partial') {
+                                    defaultsLocked = true;
+                                    Object.values(defaultChecks).forEach(input => { input.disabled = true; });
+                                }
+                                throw new Error(result.error || 'HTTP ' + response.status);
+                            }
+                            status.textContent = zh()
+                                ? '路由器正在重启，本次开机进入 ' + slot.name + '，再次重启回到默认系统。'
+                                : 'The router is restarting into ' + slot.name + ' for this startup; the next restart returns to the default.';
+                        } catch (e) {
+                            status.textContent = (zh() ? '未能启动：' : 'Boot failed: ') + e.message;
+                            bootButtons.forEach(b => { b.disabled = false; });
+                        } finally { operationBusy = false; }
+                        return;
+                    }
                     const form = new FormData();
                     form.append('cmd', 'bootipq ' + slot.name);
                     try {

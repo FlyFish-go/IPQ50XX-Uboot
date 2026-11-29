@@ -25,6 +25,9 @@
 #include <sdhci.h>
 #if defined(CONFIG_HTTPD)
 #include <ipq_api.h>
+#ifdef CONFIG_SLOT_BOOT_ONCE
+#include <slot_ops.h>
+#endif
 #endif
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -548,6 +551,9 @@ int board_late_init(void)
 		sdi_disable();
 	}
 
+#ifdef CONFIG_SLOT_BOOT_ONCE
+	slot_once_boot_check();
+#endif
 	return 0;
 }
 

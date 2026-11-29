@@ -2,12 +2,17 @@
 /*
  * Rescue page system slots on boards without the H3C layout code: which
  * systems are there (slot_probe) and which one boots by default (slot_ops).
- * Same JSON as the H3C module, so the page needs no board knowledge. Booting
- * a slot once is not offered: on BOOTCONFIG boards SBL names the partitions
- * after the slot it booted, so "set as default, then reboot" is the one
- * switch that every backend does the same way.
+ * Same JSON as the H3C module, so the page needs no board knowledge.
+ *
+ * Booting a slot once cannot be a plain "bootipq <slot>" here: on BOOTCONFIG
+ * boards SBL names the partitions after the slot it booted. With
+ * CONFIG_SLOT_BOOT_ONCE, POST /boot/once points BOOTCONFIG at the slot for
+ * one boot and resets (lib/slot_once.c); other backends offer only "set as
+ * default, then reboot".
  */
 #include <common.h>
+#include <command.h>
+#include <net/tcp.h>
 #include <net/httpd.h>
 #include <ipq_api.h>
 #include <slot_ops.h>
@@ -31,6 +36,12 @@ static int gslots_ready;
  * cleared only by a reboot, so the page cannot write again on top of it. */
 static int gdefault_locked;
 static char gjson[3072];
+
+#ifdef CONFIG_SLOT_BOOT_ONCE
+#define BOOT_ONCE 1
+#else
+#define BOOT_ONCE 0
+#endif
 
 static void answer(struct httpd_response *r, int code, const char *json)
 {
@@ -69,7 +80,9 @@ static void format(void)
 	int len, n;
 
 	len = snprintf(gjson, sizeof(gjson),
-		       "{\"read_only\":false,\"boot_supported\":false,\"default_supported\":true,\"mode\":\"%s\",\"count\":%u,\"slots\":[",
+		       "{\"read_only\":false,\"boot_supported\":%s,\"boot_method\":\"%s\",\"default_supported\":true,\"mode\":\"%s\",\"count\":%u,\"slots\":[",
+		       BOOT_ONCE && gslot_n == 2 ? "true" : "false",
+		       BOOT_ONCE && gslot_n == 2 ? "reset_once" : "none",
 		       gslot_n == 2 ? "dual" : "single", gslot_n);
 	for (i = 0; i < gslot_n && len > 0 && (size_t)len < sizeof(gjson); i++) {
 		const struct gslot *g = &gslots[i];
@@ -136,15 +149,75 @@ static const char *default_name(void)
 	return slot_part_name((unsigned int)d);
 }
 
+/*
+ * The one "target" form field as a slot number, after the checks both
+ * writers share. Answers the request itself and returns SLOT_N on refusal.
+ */
+static unsigned int checked_target(struct httpd_request *request,
+				   struct httpd_response *response)
+{
+	struct httpd_form_value *v = NULL;
+	unsigned int i, want = SLOT_N, found = 0;
+	int ready = 0;
+
+	for (i = 0; i < request->form.count; i++)
+		if (request->form.values[i].name &&
+		    !strcmp(request->form.values[i].name, "target")) {
+			v = &request->form.values[i];
+			found++;
+		}
+	if (request->form.count != 1 || found != 1 || !v || !v->data ||
+	    memchr(v->data, 0, v->size)) {
+		answer(response, 400, "{\"status\":\"fail\",\"error\":\"invalid_target\"}");
+		return SLOT_N;
+	}
+	for (i = 0; i < slot_count() && i < SLOT_N; i++)
+		if (strlen(slot_part_name(i)) == v->size &&
+		    !memcmp(slot_part_name(i), v->data, v->size))
+			want = i;
+	if (slot_count() < 2 || want >= SLOT_N) {
+		answer(response, 400, "{\"status\":\"fail\",\"error\":\"invalid_target\"}");
+		return SLOT_N;
+	}
+	if (gdefault_locked) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"locked_after_partial_write\"}");
+		return SLOT_N;
+	}
+	if (slot_probe_env_broken()) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"environment_not_restored\"}");
+		return SLOT_N;
+	}
+	/* Refuse a slot that holds no UBI system before touching BOOTCONFIG. */
+	if (!gslots_ready) {
+		scan();
+		format();
+	}
+	for (i = 0; i < gslot_n; i++)
+		if (gslots[i].slot == want && gslots[i].probed && !gslots[i].ret)
+			ready = 1;
+	if (slot_probe_env_broken()) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"environment_not_restored\"}");
+		return SLOT_N;
+	}
+	if (!slot_default_writable()) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"bootconfig_copies_differ\"}");
+		return SLOT_N;
+	}
+	if (!ready) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"target_slot_has_no_system\"}");
+		return SLOT_N;
+	}
+	return want;
+}
+
 static void default_handler(enum httpd_uri_handler_status status,
 			    struct httpd_request *request,
 			    struct httpd_response *response)
 {
 	static char reply[200];
-	struct httpd_form_value *v = NULL;
 	const char *cur;
-	unsigned int i, want = SLOT_N, found = 0;
-	int ret, ready = 0;
+	unsigned int want;
+	int ret;
 
 	if (status != HTTP_CB_NEW)
 		return;
@@ -163,53 +236,9 @@ static void default_handler(enum httpd_uri_handler_status status,
 		answer(response, 200, reply);
 		return;
 	}
-	for (i = 0; i < request->form.count; i++)
-		if (request->form.values[i].name &&
-		    !strcmp(request->form.values[i].name, "target")) {
-			v = &request->form.values[i];
-			found++;
-		}
-	if (request->form.count != 1 || found != 1 || !v || !v->data ||
-	    memchr(v->data, 0, v->size)) {
-		answer(response, 400, "{\"status\":\"fail\",\"error\":\"invalid_target\"}");
+	want = checked_target(request, response);
+	if (want >= SLOT_N)
 		return;
-	}
-	for (i = 0; i < slot_count() && i < SLOT_N; i++)
-		if (strlen(slot_part_name(i)) == v->size &&
-		    !memcmp(slot_part_name(i), v->data, v->size))
-			want = i;
-	if (slot_count() < 2 || want >= SLOT_N) {
-		answer(response, 400, "{\"status\":\"fail\",\"error\":\"invalid_target\"}");
-		return;
-	}
-	if (gdefault_locked) {
-		answer(response, 409, "{\"status\":\"fail\",\"error\":\"locked_after_partial_write\"}");
-		return;
-	}
-	if (slot_probe_env_broken()) {
-		answer(response, 409, "{\"status\":\"fail\",\"error\":\"environment_not_restored\"}");
-		return;
-	}
-	/* Refuse a slot that holds no UBI system before touching BOOTCONFIG. */
-	if (!gslots_ready) {
-		scan();
-		format();
-	}
-	for (i = 0; i < gslot_n; i++)
-		if (gslots[i].slot == want && gslots[i].probed && !gslots[i].ret)
-			ready = 1;
-	if (slot_probe_env_broken()) {
-		answer(response, 409, "{\"status\":\"fail\",\"error\":\"environment_not_restored\"}");
-		return;
-	}
-	if (!slot_default_writable()) {
-		answer(response, 409, "{\"status\":\"fail\",\"error\":\"bootconfig_copies_differ\"}");
-		return;
-	}
-	if (!ready) {
-		answer(response, 409, "{\"status\":\"fail\",\"error\":\"target_slot_has_no_system\"}");
-		return;
-	}
 	/* From here a failure may have written one copy: lock until reboot. */
 	ret = slot_set_default(want);
 	cur = ret ? NULL : default_name();
@@ -231,8 +260,60 @@ void slots_generic_invalidate_cache(void)
 	gslots_ready = 0;
 }
 
+#ifdef CONFIG_SLOT_BOOT_ONCE
+/* POST target=<name>: boot that slot at the next boot only, and reset now. */
+static void once_handler(enum httpd_uri_handler_status status,
+			 struct httpd_request *request,
+			 struct httpd_response *response)
+{
+	static char reply[160];
+	static int reset_pending;
+	unsigned int want;
+	int ret, touched;
+
+	if (status == HTTP_CB_CLOSED) {
+		if (response->session_data != &reset_pending)
+			return;
+		/* The answer has left: close every connection, then reset. */
+		tcp_close_all_conn();
+		do_reset(NULL, 0, 0, NULL);
+		return;
+	}
+	if (status != HTTP_CB_NEW)
+		return;
+	if (!request || request->method != HTTP_POST) {
+		answer(response, 405, "{\"status\":\"fail\",\"error\":\"POST required\"}");
+		return;
+	}
+	want = checked_target(request, response);
+	if (want >= SLOT_N)
+		return;
+	ret = slot_once_arm(want, &touched);
+	if (ret) {
+		/* The old default stays saved: the next boot puts it back. */
+		if (touched)
+			gdefault_locked = 1;
+		snprintf(reply, sizeof(reply),
+			 "{\"status\":\"%s\",\"error\":\"%s\",\"errno\":%d}",
+			 touched ? "partial" : "fail",
+			 touched ? "boot_once_not_saved" : ret == -EIO ?
+			 "environment_not_saved" : "boot_once_refused", ret);
+		answer(response, 409, reply);
+		return;
+	}
+	reset_pending = 1;
+	response->session_data = &reset_pending;
+	snprintf(reply, sizeof(reply), "{\"status\":\"ok\",\"target\":\"%s\",\"rebooting\":true}",
+		 slot_part_name(want));
+	answer(response, 200, reply);
+}
+#endif
+
 void slots_generic_register_uri_handlers(struct httpd_instance *inst)
 {
 	httpd_register_uri_handler(inst, "/boot/slots", slots_handler, NULL);
 	httpd_register_uri_handler(inst, "/boot/default", default_handler, NULL);
+#ifdef CONFIG_SLOT_BOOT_ONCE
+	httpd_register_uri_handler(inst, "/boot/once", once_handler, NULL);
+#endif
 }

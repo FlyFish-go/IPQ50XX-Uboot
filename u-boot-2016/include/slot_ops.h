@@ -112,5 +112,14 @@ static inline bool slot_default_writable(void)
 	return bootconfig_copies_identical();
 }
 
+#ifdef CONFIG_SLOT_BOOT_ONCE
+/* Boot @target at the next boot only (lib/slot_once.c): saves the old
+ * default in the environment, then points BOOTCONFIG at @target; the caller
+ * resets. *bootconfig_touched tells whether BOOTCONFIG may have changed. */
+int slot_once_arm(unsigned int target, int *bootconfig_touched);
+/* Early at every boot: put back the default a boot-once request saved. */
+void slot_once_boot_check(void);
+#endif
+
 #endif
 #endif /* __SLOT_OPS_H__ */
