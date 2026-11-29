@@ -22,6 +22,8 @@
 #                 U-Boot), to prove the unit gets its own one
 #   TP_COMPAT     for an any-firmware profile: its compatible string; adds
 #                 section 6, the unit running third-party firmware
+#   TP_COMPAT_ALT optional: another compatible the profile accepts, with
+#                 TP_MODEL_ALT the model such firmware reports (6h)
 #   ROOTFS64      optional: a 64-bit OpenWrt rootfs (aarch64 busybox, uhttpd,
 #                 uclient-fetch); adds section 7, the stub on an arm64 kernel
 # The stub, uhttpd and the upload CGI run chrooted into a copy of the stock
@@ -486,6 +488,20 @@ n = bytearray(open(s + '/nand.bin', 'rb').read()); n[o + 0x800] ^= 0xff
 open(s + '/nand.bin', 'wb').write(n)
 PY
 	expect_fail 机型 不认识
+	# 6h. Firmware that uses the other board name (QSDK builds: cmcc,rax3000qy),
+	# OEM-style upper-case partition names; a similar but unknown name is refused.
+	if [ -n "${TP_COMPAT_ALT:-}" ]; then
+		tp "${TP_MODEL_ALT:-$MODEL}" "$TP_COMPAT_ALT" keep
+		ready_by 系统设备树 && ok "firmware naming the board $TP_COMPAT_ALT: all checks pass" || die "firmware naming the board $TP_COMPAT_ALT"
+		tp "${TP_MODEL_ALT:-$MODEL}" "${TP_COMPAT_ALT}x" keep
+		python3 - "$SIM" <<'PY'
+import sys
+s = sys.argv[1]; o = [int(l.split()[1], 16) for l in open(s + '/parts.txt') if l.split()[0].upper() == '0:MIBIB'][0]
+n = bytearray(open(s + '/nand.bin', 'rb').read()); n[o + 0x800] ^= 0xff
+open(s + '/nand.bin', 'wb').write(n)
+PY
+		expect_fail 机型 不认识
+	fi
 	[ -e "$SIM/write.log" ] && grep -qv appsbl "$SIM/write.log" && die "section 6 erased something besides APPSBL"
 	ok "section 6 erased nothing but APPSBL"
 else

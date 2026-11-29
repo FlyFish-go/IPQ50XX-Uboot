@@ -132,8 +132,9 @@ static uint8_t *image_for(uint32_t size)
 	return img;
 }
 
-/* @want among the NUL-separated strings of /proc/device-tree/compatible. */
-static int compat_has(const char *want)
+/* One of @want (NULL-terminated) among the NUL-separated strings of
+ * /proc/device-tree/compatible. */
+static int compat_has(const char *const *want)
 {
 	char p[512], buf[1024];
 	FILE *f = fopen(ipqi_path("/proc/device-tree/compatible", p, sizeof(p)), "rb");
@@ -144,11 +145,10 @@ static int compat_has(const char *want)
 	n = fread(buf, 1, sizeof(buf) - 1, f);
 	fclose(f);
 	buf[n] = 0;
-	while (i < n) {
-		if (!strcmp(buf + i, want))
-			return 1;
-		i += strlen(buf + i) + 1;
-	}
+	for (; i < n; i += strlen(buf + i) + 1)
+		for (const char *const *w = want; *w; w++)
+			if (!strcmp(buf + i, *w))
+				return 1;
 	return 0;
 }
 

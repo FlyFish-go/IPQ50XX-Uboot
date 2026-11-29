@@ -96,6 +96,10 @@ static const struct ipqi_layout_part rax3000q_layout[] = {
 	{ "TZBAK",         0x7340000, 0x0a40000 },
 };
 
+/* Mainline OpenWrt / ImmortalWrt name the board cmcc,rax3000q; QSDK-based
+ * builds (NWRT and others) name it cmcc,rax3000qy. */
+static const char *const rax3000q_compat[] = { "cmcc,rax3000q", "cmcc,rax3000qy", NULL };
+
 const struct ipqi_profile ipqi_profiles[] = {
 	{
 		.id = "cmcc-mr3000d-ci",
@@ -153,7 +157,7 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.marker_file = "/version",
 		.marker_text = "version:RAX3000Q",
 		/* Most units run third-party firmware on third-party U-Boot. */
-		.compat = "cmcc,rax3000q",
+		.compat = rax3000q_compat,
 		.any_firmware = 1,
 		.erase_size = 0x20000,
 		.page_size = 0x800,

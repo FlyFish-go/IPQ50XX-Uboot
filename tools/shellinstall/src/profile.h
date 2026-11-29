@@ -24,11 +24,12 @@ struct ipqi_profile {
 	const char *marker_file;	/* OEM firmware marker, file + substring */
 	const char *marker_text;
 	/* Optional, for units that may run any firmware: also recognised when
-	 * /proc/device-tree/compatible lists @compat, or when the MIBIB table
+	 * /proc/device-tree/compatible lists one of @compat (NULL-terminated
+	 * list: names differ between firmware), or when the MIBIB table
 	 * read from flash equals @layout. Such a profile then needs only the
 	 * partitions the installer touches, found by offset (names ignored),
 	 * and an unreadable secure-boot state is not a refusal. */
-	const char *compat;
+	const char *const *compat;
 	int any_firmware;
 	uint32_t erase_size, page_size;
 	const struct ipqi_layout_part *layout;	/* every entry must match (see any_firmware) */
