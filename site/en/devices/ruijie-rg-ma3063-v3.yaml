@@ -1,7 +1,7 @@
 vendor: Ruijie
 family: Ruijie RG-MA3063
-summary: Hardware version 3.00 (known as "2FEM", stock CDT AP-MP03.5-C1). The device tree was checked item by item against the stock kernel device tree, and the in-system install was simulated on a full backup of a real unit. U-Boot has not run on real hardware yet.
-brief: Checked against the stock device tree, not yet run on real hardware
+summary: "Hardware version 3.00 (known as \"2FEM\", stock CDT AP-MP03.5-C1). The device tree was checked item by item against the stock kernel device tree, A user has installed this U-Boot on a real unit with the in-system install: the stock system boots normally and the rescue page can set the default boot slot."
+brief: "Installed by one user on real hardware with the in-system install; buttons and LEDs not tested"
 hardware:
 - label: Board class
   value: AP-MP03.5-C1, machid `0x8040004`
@@ -18,16 +18,17 @@ hardware:
 - label: Stock LAN address
   value: '`192.168.10.1`'
 warnings:
-- 'U-Boot has not run on this hardware version yet. If the unit does not boot after the write, the stock boot chain does not fall back to the old U-Boot by itself, and only TTL or a programmer can recover it. For the first install, save the backup the install page gives you and have someone with TTL ready.'
+- 'So far only one user has installed it on a real V3. If the unit does not boot after the write, the stock boot chain does not fall back to the old U-Boot by itself, and only TTL or a programmer can recover it. Save the backup the install page gives you first.'
 - The hardware version is determined by the machid in the CDT, not by the label on the bottom of the router or by productid. Only machid `0x8040004` is this page. V4 and RG-MA3064 (`0x8040104`, AP-MP03.5-C2) have no build, and the installer refuses them.
 - 'As on the verified V1.00: stock U-Boot has an `ipqboot_num` boot counter (also present in this unit''s environment) that this U-Boot does not reproduce, so after installing it there is no automatic fallback to the other slot.'
 tested:
+- 'Real hardware (one user, in-system install test build 2): install succeeded, the stock system booted normally after the reboot, the rescue page could set the default boot slot'
 - 'Offline checks: build succeeds; the device tree was compared item by item with Ruijie''s own `mp03.5-c1` kernel device tree from the stock firmware: console, NAND pins, MDIO, switch reset, GE PHY address and port LED, buttons and LEDs all match'
 - 'Stock data (from a user''s full backup): the partition table (MIBIB) is identical to V1.00; the stock SBL version (BOOT.BF.3.3.1.1-00066) is the same as on the MR3000D-CI, which already runs this U-Boot'
 - 'Stock SSH: a V3 user enabled it with the same factory endpoint as on V1.00 and reached the install page of shellinstall-test.1 (which refused V3)'
 - 'In-system install (qemu simulation, no device touched): simulated flash built from that full backup, with the unit booted from the second system slot; checks, backup, write order and read-back of both U-Boot copies and every refusal case, 69 checks passed; with the V1.00 U-Boot also in the package, V3 gets its own one; the V4 device tree model is refused'
 not_tested:
-- 'On real hardware: serial banner, network ports, rescue page'
+- 'On real hardware: serial banner, each network port'
 - Flash detection and ECC on real hardware (V1.00 uses the same flash and is verified)
 - Buttons and LEDs
 - Switching between the two system slots
@@ -35,7 +36,7 @@ slots:
   note: BOOTCONFIG dual system, the same as V1.00 (both BOOTCONFIG copies in the backup agree, rootfs record is 1). Unlike V1.00, the second set of QSEE, DEVCFG and CDT is complete on this unit.
 shell:
   open: true
-  access: 'The in-system install test build [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) now covers V3, with the same steps as V1.00: [enable SSH](/install/shell#ma3063-stock-shell), [install](/install/shell#ma3063-install). U-Boot has not run on a real V3 yet: for the first install, have TTL ready as a fallback, and please [report the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).'
+  access: 'The in-system install test build [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) now covers V3, with the same steps as V1.00: [enable SSH](/install/shell#ma3063-stock-shell), [install](/install/shell#ma3063-install). A user has installed it on a real V3. Please [report the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).'
 ttl:
   pins: GPIO20/21 (different from GPIO28/29 on V1.00)
 notes:
