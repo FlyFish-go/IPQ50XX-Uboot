@@ -21,8 +21,17 @@ struct ipqi_profile {
 	const char *id;			/* devices/<id>.yaml */
 	const char *title;
 	const char *dt_model;		/* substring of /proc/device-tree/model */
-	const char *marker_file;	/* OEM firmware marker, file + substring */
-	const char *marker_text;
+	const char *marker_file;	/* OEM firmware marker, file + substring; */
+	const char *marker_text;	/* NULL: no stock-firmware path */
+	/* Board ID in 0:CDT (platform, major, minor, subtype = the U-Boot
+	 * machid), read from flash. Required on every path: several boards
+	 * share a partition table or a device tree config, none of them
+	 * shares this table AND this ID. */
+	uint32_t machid;
+	/* Optional: a unit whose @deny_file holds @deny_text is not this
+	 * model even if everything else matches (a sibling we do not cover). */
+	const char *deny_file;
+	const char *deny_text;
 	/* Optional, for units that may run any firmware: also recognised when
 	 * /proc/device-tree/compatible lists one of @compat (NULL-terminated
 	 * list: names differ between firmware), or when the MIBIB table

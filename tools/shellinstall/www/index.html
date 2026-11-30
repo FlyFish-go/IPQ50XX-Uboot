@@ -19,6 +19,15 @@ button{font:inherit;padding:.4em 1.1em;margin:.2em .4em .2em 0}pre{background:va
 <table id="checks"></table>
 <p><button id="recheck">重新检查</button></p>
 
+<div id="force" hidden>
+<h2>手动选择机型</h2>
+<p>自动识别没有认出这台机器，常见原因是改过分区表（大分区）的第三方固件。可以自己指定机型强制安装：</p>
+<p><b>强制安装后果自负，作者一概不负责。</b>选错机型会变砖，没有 TTL 救不回来。安装程序仍会核对 CDT 里的板号和启动区分区表，对不上就拒绝；但同一板号的不同机型它分不出来，只能靠你自己确认。</p>
+<p><select id="pick"></select></p>
+<p>输入所选机型的代号确认：<input id="confirm" autocomplete="off" spellcheck="false"> <button id="doforce">按这个机型检查</button></p>
+</div>
+<p id="forced" hidden><b class="bad">当前是手动选择的机型，强制安装，后果自负。</b> <button id="auto">取消手动选择</button></p>
+
 <h2>2. 备份</h2>
 <p>写入前先把启动相关的分区备份到电脑上。备份里有这台机器的校准数据和 MAC，只留给自己，不要上传到网上。</p>
 <p><button id="backup">生成备份</button> <a id="dl" href="/backup.zip" hidden>下载备份</a></p>
@@ -38,6 +47,9 @@ function show(s){st=s;$('ver').textContent='安装包 '+s.version+(s.sim?'（模
  $('checks').innerHTML='';for(const c of s.checks){const tr=document.createElement('tr');
   tr.innerHTML='<td></td><td></td>';tr.cells[0].textContent=(c.ok?'通过 ':'未通过 ')+c.label;
   tr.cells[0].className=c.ok?'ok':'bad';tr.cells[1].textContent=c.detail;$('checks').appendChild(tr)}
+ const fm=s.checks[0]&&!s.checks[0].ok&&!s.forced&&!s.installed;$('force').hidden=!fm;$('forced').hidden=!s.forced;
+ if(fm&&!$('pick').options.length)for(const m of s.models){const o=document.createElement('option');o.value=m.id;o.textContent=m.title+'（代号 '+m.id+'）';$('pick').appendChild(o)}
+ for(const id of ['recheck','quit','doforce','auto'])$(id).disabled=false;
  $('backup').disabled=!s.ready;$('dl').hidden=!s.backup.ready;
  $('binfo').hidden=!s.backup.ready;$('binfo').textContent=s.backup.ready?('大小 '+s.backup.bytes+' 字节\nSHA-256 '+s.backup.sha256+'\n'+(s.backup.downloaded?'已下载':'还没下载')):'';
  $('install').disabled=!(s.ready&&s.backup.downloaded)||s.installed;$('reboot').disabled=!s.installed;
@@ -48,6 +60,8 @@ async function act(p,ask){if(ask&&!confirm(ask))return;document.querySelectorAll
 $('recheck').onclick=()=>act('/api/recheck');$('backup').onclick=()=>act('/api/backup');
 $('install').onclick=()=>act('/api/install','确认写入 U-Boot？');$('reboot').onclick=()=>act('/api/reboot','现在重启？');
 $('quit').onclick=()=>act('/api/quit','退出安装程序？没写入的话原厂系统不受影响。');
+$('doforce').onclick=()=>act('/api/force/'+encodeURIComponent($('pick').value)+'?confirm='+encodeURIComponent($('confirm').value.trim()),'强制安装后果自负，作者一概不负责。确定按「'+$('pick').selectedOptions[0].textContent+'」检查？');
+$('auto').onclick=()=>act('/api/auto');
 $('dl').onclick=()=>setTimeout(async()=>show(await api('/api/state')),1500);
 api('/api/state').then(show);
 </script></body></html>

@@ -36,7 +36,7 @@ static const char *const check_label[C_COUNT] = {
 
 struct check {
 	int ok;
-	char detail[256];
+	char detail[384];
 };
 
 static struct {
@@ -47,9 +47,12 @@ static struct {
 	int active;			/* 0/1 = lower/higher copy boots */
 	uint8_t *payload;
 	size_t payload_len;
+	const struct ipqi_profile *payload_for;	/* profile the payload was loaded for */
 	int backup_ready, backup_downloaded;
 	struct bb_backup_result backup;
 	int installed;
+	/* Model the user picked by hand after automatic recognition failed. */
+	const struct ipqi_profile *forced;
 	char action[16], code[32], message[512];
 } S = { .dir = "/tmp/ipqi", .idx_appsbl = { -1, -1 }, .active = -1 };
 
@@ -161,9 +164,11 @@ static uint32_t le32(const uint8_t *b)
 	return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
 }
 
-/* The SMEM partition table in flash (MIBIB, second page) equals the
- * profile's layout: same entries, names, offsets and sizes, in order. */
-static int mibib_matches(const struct ipqi_profile *pr, const struct ipqi_part_info *parts, int n)
+/* Leading entries of the flash MIBIB table: @count first entries equal the
+ * profile's (names, offsets, sizes). count = layout_len and an equal entry
+ * count = the whole table. */
+static int mibib_prefix(const struct ipqi_profile *pr, const struct ipqi_part_info *parts, int n,
+			unsigned count, int whole)
 {
 	const struct ipqi_part_info *p = find_off(parts, n, MIBIB_OFF);
 	uint8_t buf[0x1000];
@@ -172,15 +177,15 @@ static int mibib_matches(const struct ipqi_profile *pr, const struct ipqi_part_i
 	int r;
 
 	if (!p || p->page_size != pr->page_size || p->erase_size != pr->erase_size ||
-	    2 * p->page_size > sizeof(buf) || ipqi_open(p->idx, 0, &f))
+	    2 * p->page_size > sizeof(buf) || count > pr->layout_len || ipqi_open(p->idx, 0, &f))
 		return 0;
 	r = bb_flash_read(&f, 0, buf, 2 * p->page_size);
 	f.close(f.ctx);
 	t = buf + p->page_size;
-	if (r || le32(t) != MIBIB_MAGIC1 || le32(t + 4) != MIBIB_MAGIC2 ||
-	    le32(t + 12) != pr->layout_len || 16 + 28 * pr->layout_len > p->page_size)
+	if (r || le32(t) != MIBIB_MAGIC1 || le32(t + 4) != MIBIB_MAGIC2 || le32(t + 12) < count ||
+	    (whole && le32(t + 12) != count) || 16 + 28 * le32(t + 12) > p->page_size)
 		return 0;
-	for (unsigned i = 0; i < pr->layout_len; i++) {
+	for (unsigned i = 0; i < count; i++) {
 		const uint8_t *e = t + 16 + 28 * i;
 		const struct ipqi_layout_part *l = &pr->layout[i];
 		char name[17];
@@ -192,6 +197,71 @@ static int mibib_matches(const struct ipqi_profile *pr, const struct ipqi_part_i
 			return 0;
 	}
 	return 1;
+}
+
+/* Number of boot-chain entries (SBL1 .. TRAINING) at the start of a layout. */
+static unsigned boot_area_len(const struct ipqi_profile *pr)
+{
+	for (unsigned i = 0; i < pr->layout_len; i++)
+		if (!strcmp(pr->layout[i].name, "0:TRAINING"))
+			return i + 1;
+	return 0;
+}
+
+#define CDT_OFF 0x400000
+#define CDT1_OFF 0x440000
+
+/* Board ID (machid) from one CDT copy: "CDT\0" header, platform record of
+ * 5 bytes (version 2, platform, major, minor, subtype). Same parser as
+ * bootbridge2/runtime/facts.c. */
+static int cdt_machid(const struct ipqi_part_info *parts, int n, uint32_t off, uint32_t *id)
+{
+	const struct ipqi_part_info *p = find_off(parts, n, off);
+	uint8_t c[0x800];
+	struct bb_flash f;
+	unsigned o, sz;
+	int r;
+
+	if (!p || ipqi_open(p->idx, 0, &f))
+		return -1;
+	r = bb_flash_read(&f, 0, c, sizeof(c));
+	f.close(f.ctx);
+	if (r || memcmp(c, "CDT", 4))
+		return -1;
+	o = c[0x0e] | c[0x0f] << 8;
+	sz = c[0x10] | c[0x11] << 8;
+	if (sz != 5 || o + sz > sizeof(c) || c[o] != 2)
+		return -1;
+	*id = (uint32_t)c[o + 1] << 24 | c[o + 2] << 16 | c[o + 3] << 8 | c[o + 4];
+	return 0;
+}
+
+/* The unit's board ID: every readable CDT copy must agree (CDT_1 is erased
+ * on most boards). 0 = got it, -1 = none readable, -2 = copies differ. */
+static int unit_machid(const struct ipqi_part_info *parts, int n, uint32_t *id)
+{
+	uint32_t a, b;
+	int ra = cdt_machid(parts, n, CDT_OFF, &a), rb = cdt_machid(parts, n, CDT1_OFF, &b);
+
+	if (ra && rb)
+		return -1;
+	if (!ra && !rb && a != b)
+		return -2;
+	*id = ra ? b : a;
+	return 0;
+}
+
+static int denied(const struct ipqi_profile *p)
+{
+	char buf[4096];
+
+	return p->deny_file && !read_file(p->deny_file, buf, sizeof(buf)) && strstr(buf, p->deny_text);
+}
+
+/* Checks a profile may relax: any-firmware profiles and a hand-picked model. */
+static int relaxed(void)
+{
+	return S.prof->any_firmware || S.forced;
 }
 
 /* Partitions an any-firmware profile cannot do without. */
@@ -226,31 +296,85 @@ static void run_checks(void)
 
 	/* 1. Which model: device tree model plus an OEM firmware marker, or
 	 * for an any-firmware profile the firmware's compatible or the flash
-	 * partition table. */
+	 * partition table; on every path the CDT board ID must match too. Two
+	 * models matching at once is a refusal, not a guess. Or the model the
+	 * user picked: then the board ID and the boot area of the flash table
+	 * must match it. */
 	const char *how = "";
+	uint32_t machid = 0;
+	int mr;
 	read_file("/proc/device-tree/model", model, sizeof(model));
 	n = ipqi_parts(parts, IPQI_MAX_PARTS);
-	for (unsigned i = 0; i < ipqi_profiles_len && !S.prof; i++) {
-		const struct ipqi_profile *p = &ipqi_profiles[i];
-
-		if (strstr(model, p->dt_model) && !read_file(p->marker_file, marker, sizeof(marker)) &&
-		    strstr(marker, p->marker_text)) {
-			S.prof = p;
-			how = "原厂系统";
-		} else if (p->compat && compat_has(p->compat)) {
-			S.prof = p;
-			how = "系统设备树";
-		} else if (p->any_firmware && mibib_matches(p, parts, n)) {
-			S.prof = p;
-			how = "闪存分区表";
-		}
-	}
-	if (!S.prof) {
-		fail(C_MODEL, "不认识这台机器（设备树：%s）。本安装包只支持已验证的机型。",
-		     model[0] ? model : "读不到");
+	mr = unit_machid(parts, n, &machid);
+	if (mr == -2) {
+		fail(C_MODEL, "两份 CDT 的板号不一致，不确定这是哪块板子");
 		return;
 	}
-	pass(C_MODEL, "%s（按%s识别；%s）", S.prof->title, how, model[0] ? model : "设备树型号读不到");
+	if (S.forced) {
+		const struct ipqi_profile *p = S.forced;
+
+		if (mr) {
+			fail(C_MODEL, "读不到 CDT 里的板号，无法核对所选机型 %s", p->title);
+			return;
+		}
+		if (machid != p->machid) {
+			fail(C_MODEL, "CDT 板号 0x%08x 和所选机型 %s（0x%08x）不一致，拒绝", machid, p->title,
+			     p->machid);
+			return;
+		}
+		if (!mibib_prefix(p, parts, n, boot_area_len(p), 0)) {
+			fail(C_MODEL, "闪存分区表的启动区（SBL1 到 TRAINING）和所选机型 %s 不一致，拒绝", p->title);
+			return;
+		}
+		S.prof = p;
+		how = "手动选择，CDT 板号和启动区分区表一致";
+	}
+	const struct ipqi_profile *other = NULL;
+	char wrong_id[160] = "";
+	for (unsigned i = 0; i < ipqi_profiles_len && !S.forced; i++) {
+		const struct ipqi_profile *p = &ipqi_profiles[i];
+		const char *h = NULL;
+
+		if (denied(p))
+			continue;
+		if (p->marker_file && strstr(model, p->dt_model) &&
+		    !read_file(p->marker_file, marker, sizeof(marker)) && strstr(marker, p->marker_text))
+			h = "原厂系统";
+		else if (p->compat && compat_has(p->compat))
+			h = "系统设备树";
+		else if (p->any_firmware && mibib_prefix(p, parts, n, p->layout_len, 1))
+			h = "闪存分区表";
+		if (!h)
+			continue;
+		if (mr || machid != p->machid) {
+			if (mr)
+				snprintf(wrong_id, sizeof(wrong_id), "像是 %s，但读不到 CDT 里的板号", p->title);
+			else
+				snprintf(wrong_id, sizeof(wrong_id), "像是 %s，但 CDT 板号是 0x%08x，不是 0x%08x",
+					 p->title, machid, p->machid);
+			continue;
+		}
+		if (S.prof && strcmp(S.prof->payload, p->payload)) {
+			other = p;
+			break;
+		}
+		if (!S.prof) {
+			S.prof = p;
+			how = h;
+		}
+	}
+	if (other) {
+		fail(C_MODEL, "同时像 %s 和 %s，不能确定是哪一款，拒绝", S.prof->title, other->title);
+		S.prof = NULL;
+		return;
+	}
+	if (!S.prof) {
+		fail(C_MODEL, "不认识这台机器（设备树：%s%s%s）。本安装包只支持已验证的机型。",
+		     model[0] ? model : "读不到", wrong_id[0] ? "；" : "", wrong_id);
+		return;
+	}
+	pass(C_MODEL, "%s（按%s识别；板号 0x%08x；%s）%s", S.prof->title, how, machid,
+	     model[0] ? model : "设备树型号读不到", S.forced ? "。强制安装，后果自负" : "");
 
 	/* 2. Partition table: every entry of the profile, exact name/offset/size;
 	 * an any-firmware profile only the partitions it needs, by offset. */
@@ -262,7 +386,7 @@ static void run_checks(void)
 			ap[0] = l;
 		if (!strcmp(l->name, "0:APPSBL_1"))
 			ap[1] = l;
-		if (S.prof->any_firmware && !needed(l->name))
+		if (relaxed() && !needed(l->name))
 			continue;
 		/* SBL swaps the names of a failsafe pair (X <-> X_1) when its
 		 * selector is 1, so the pair partner's name is accepted too. */
@@ -276,7 +400,7 @@ static void run_checks(void)
 		int same = !strcmp(p->name, l->name) ||
 			   (pn == ln + 2 && !strncmp(p->name, l->name, ln) && !strcmp(p->name + ln, "_1")) ||
 			   (ln == pn + 2 && !strncmp(l->name, p->name, pn) && !strcmp(l->name + pn, "_1"));
-		if (!same && !S.prof->any_firmware) {
+		if (!same && !relaxed()) {
 			fail(C_LAYOUT, "偏移 0x%x 处的分区叫 %s，应为 %s", l->offset, p->name, l->name);
 			return;
 		}
@@ -285,14 +409,14 @@ static void run_checks(void)
 		fail(C_LAYOUT, "机型资料里没有 U-Boot 分区");
 		return;
 	}
-	if (S.prof->any_firmware)
+	if (relaxed())
 		pass(C_LAYOUT, "U-Boot、BOOTCONFIG、ART 分区的偏移和大小都和机型资料一致");
 	else
 		pass(C_LAYOUT, "%u 个分区的名字、偏移、大小都和机型资料一致", S.prof->layout_len);
 
 	/* 3. Secure boot must be off, or our unsigned U-Boot will not start. */
 	if (read_file("/sys/devices/system/qfprom/qfprom0/authenticate", buf, sizeof(buf))) {
-		if (!S.prof->any_firmware) {
+		if (!relaxed()) {
 			fail(C_SECURE, "读不到 /sys/devices/system/qfprom/qfprom0/authenticate，无法确认");
 			return;
 		}
@@ -387,10 +511,15 @@ static void run_checks(void)
 	}
 
 	/* 8. Our U-Boot for this model, from the package. */
+	if (S.payload && S.payload_for != S.prof) {
+		free(S.payload);
+		S.payload = NULL;
+	}
 	if (!S.payload) {
 		char err[128];
 
 		S.payload = ipqi_payload(S.prof->payload, &S.payload_len, err, sizeof(err));
+		S.payload_for = S.prof;
 		if (!S.payload) {
 			fail(C_PAYLOAD, "%s", err);
 			return;
@@ -438,7 +567,7 @@ static void do_backup(void)
 				p = find_off(parts, n, S.prof->layout[i].offset);
 		/* A third-party kernel may not show every partition: back up
 		 * what it shows, but never without the ones that matter. */
-		if (!p && S.prof->any_firmware && !needed(*b))
+		if (!p && relaxed() && !needed(*b))
 			continue;
 		if (!p || ipqi_open(p->idx, 0, &fl[m])) {
 			set_result("backup", "missing", "打不开分区 %s，无法备份", *b);
@@ -569,6 +698,55 @@ static void do_install(void)
 		   "两份 U-Boot 都已写入并读回核对。重启后就是新 U-Boot，原厂系统照常启动");
 }
 
+/* ---- picking the model by hand ---- */
+
+/* POST /api/force/<id>?confirm=<id>: only once automatic recognition has
+ * failed, and the page makes the user type the model id. Everything after
+ * the model check stays as strict as before. */
+static void do_force(const char *arg)
+{
+	const char *q = strchr(arg, '?');
+	size_t idlen = q ? (size_t)(q - arg) : strlen(arg);
+	const struct ipqi_profile *pick = NULL;
+
+	if (S.prof && !S.forced) {
+		set_result("force", "recognised", "已经自动认出了机型，不需要手动选择");
+		return;
+	}
+	if (S.installed) {
+		set_result("force", "installed", "已经写入过了");
+		return;
+	}
+	for (unsigned i = 0; i < ipqi_profiles_len; i++)
+		if (strlen(ipqi_profiles[i].id) == idlen && !strncmp(ipqi_profiles[i].id, arg, idlen))
+			pick = &ipqi_profiles[i];
+	if (!pick) {
+		set_result("force", "unknown", "没有这个机型");
+		return;
+	}
+	if (!q || strncmp(q, "?confirm=", 9) || strcmp(q + 9, pick->id)) {
+		set_result("force", "confirm", "请输入机型代号 %s 确认", pick->id);
+		return;
+	}
+	S.forced = pick;
+	S.backup_ready = S.backup_downloaded = 0;
+	free(S.payload);
+	S.payload = NULL;
+	run_checks();
+	set_result("force", S.c[C_MODEL].ok ? "ok" : "refused", "%s", S.c[C_MODEL].ok ?
+		   "已按手动选择的机型重新检查。强制安装，出了问题作者一概不负责" : S.c[C_MODEL].detail);
+}
+
+static void do_auto(void)
+{
+	S.forced = NULL;
+	S.backup_ready = S.backup_downloaded = 0;
+	free(S.payload);
+	S.payload = NULL;
+	run_checks();
+	set_result("auto", "ok", "已取消手动选择，重新自动识别");
+}
+
 /* ---- HTTP ---- */
 
 struct buf {
@@ -658,6 +836,15 @@ static void state_json(struct buf *b)
 	} else {
 		bprintf(b, "null");
 	}
+	bprintf(b, ",\"forced\":%s,\"models\":[", S.forced ? "true" : "false");
+	for (unsigned i = 0; i < ipqi_profiles_len; i++) {
+		bprintf(b, "%s{\"id\":", i ? "," : "");
+		bstr(b, ipqi_profiles[i].id);
+		bprintf(b, ",\"title\":");
+		bstr(b, ipqi_profiles[i].title);
+		bprintf(b, "}");
+	}
+	bprintf(b, "]");
 	bprintf(b, ",\"checks\":[");
 	for (int k = 0; k < C_COUNT; k++) {
 		bprintf(b, "%s{\"label\":", k ? "," : "");
@@ -747,6 +934,10 @@ static int handle(int fd)
 
 		if (!strcmp(api, "backup"))
 			do_backup();
+		else if (!strncmp(api, "force/", 6))
+			do_force(api + 6);
+		else if (!strcmp(api, "auto"))
+			do_auto();
 		else if (!strcmp(api, "install"))
 			do_install();
 		else if (!strcmp(api, "recheck"))
