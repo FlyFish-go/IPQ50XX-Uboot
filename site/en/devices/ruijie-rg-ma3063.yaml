@@ -40,7 +40,7 @@ slots:
   note: Stock uses BOOTCONFIG to select the rootfs slot. Switching slots takes effect only after a power cycle (SBL has to read SMEM again).
 shell:
   open: true
-  access: "Enabling SSH and Telnet through the factory endpoint was tested on our unit; `admin` logs in as root. Both close again after a reboot, so enable them again after every reboot. See [steps and test scope](/install/shell#ma3063-stock-shell). The in-system install test build [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) is released (V1.00 still gets the v0.2.0 U-Boot, the same as in test.1), so no disassembly is needed: [steps](/install/shell#ma3063-install). A failed write still needs TTL to recover."
+  access: "Enabling SSH and Telnet through the factory endpoint was tested on our unit; `admin` logs in as root. Both close again after a reboot, so enable them again after every reboot. See [steps and test scope](/install/shell#ma3063-stock-shell). The in-system install test build [shellinstall-test.6](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6) is released (V1.00 still gets the v0.2.0 U-Boot, the same as in test.1), so no disassembly is needed: [steps](/install/shell#ma3063-install). A failed write still needs TTL to recover."
 ttl:
   port: Port 1 (GE port)
 notes:

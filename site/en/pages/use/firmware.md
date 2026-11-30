@@ -48,7 +48,7 @@ The rescue page does not check whether the firmware is for this router. If you f
 The lower part of the "System Info" page lists what is installed in each system slot (see the [rescue page screenshot](/use/rescue#what-is-on-the-page)). That line is read directly from the slot: the system's own version string plus the kernel version, for example "OpenWrt 24.10.0 · Linux 6.6.73". The stock system usually appears as something like "OpenWrt Chaos Calmer 15.05.1 · Linux 4.4.60", because the vendor system is itself based on an older OpenWrt.
 
 - H3C: you can boot a system once only (the next boot still uses the default) or set it as default;
-- Other dual-system models: set the default, then reboot the router. These models do not offer "boot once";
+- Other dual-system models: set the default, then reboot the router. U-Boot installed with [shellinstall-test.6](/install/shell) or a later test build can also boot a system once only (the next boot still uses the default); the Xiaomi CR8806 does not offer "boot once";
 - Single-system models show only one system.
 
 ### H3C: switch with the buttons (v0.1.0 and later)

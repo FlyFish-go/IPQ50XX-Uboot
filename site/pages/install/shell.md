@@ -1,6 +1,6 @@
 ---
 title: 系统内安装（Telnet / SSH）
-description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试版 shellinstall-test.5 支持锐捷 RG-MA3063、移动 RAX3000Q(Y)、MR3000D-CI、航芯 HW3000B1、小米 CR8806、TCL T30 Pro、岭雁 LYW-30M、联通 VS010。
+description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试版 shellinstall-test.6 支持锐捷 RG-MA3063、移动 RAX3000Q(Y)、MR3000D-CI、航芯 HW3000B1、小米 CR8806、TCL T30 Pro、岭雁 LYW-30M、联通 VS010。
 ---
 
 # 系统内安装（Telnet / SSH）
@@ -9,7 +9,7 @@ description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试
 
 **前提：你已经能用 SSH 或 Telnet 以 root 登录这台路由器。** 原厂系统、OpenWrt 等第三方固件都可以，改过分区表（大分区）的也可以。怎么打开 SSH 或 Telnet 本站不讲，请按你机型的社区方法自己打开；只有锐捷 RG-MA3063 的方法写在[本页下方](#ma3063-stock-shell)。
 
-当前测试版：[shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5)。
+当前测试版：[shellinstall-test.6](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6)。这一版的 U-Boot 救援页给除小米 CR8806 以外的双系统机型加了「只启动一次」按钮，见[切换系统](/use/firmware#切换系统)。
 
 ## 支持的机型 { #models }
 
@@ -32,10 +32,10 @@ description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试
 ## 安装步骤 { #install }
 
 1. 用 SSH 或 Telnet 以 root 登录路由器。
-2. 打开 [shellinstall-test.5 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5)，按系统选一个文件，把**全部内容**复制粘贴到命令行里回车：
+2. 打开 [shellinstall-test.6 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6)，按系统选一个文件，把**全部内容**复制粘贴到命令行里回车：
    - 原厂系统用 `command.txt`。它有几十行，是一条命令。
    - OpenWrt 一类的系统（没有 `base64` 命令）用 `command-openwrt.txt`，每行是一个下载地址，第一行不通就换下一行。
-3. 命令会先试着从 GitHub、Gitee 下载安装包。路由器连不上外网时，会提示打开上传页：把发布页上的 `ipqi-shellinstall-test.5.bin` 下载到电脑，再在上传页选择它。页面地址以命令输出为准，一般是 `http://路由器地址:8088/`。
+3. 命令会先试着从 GitHub、Gitee 下载安装包。路由器连不上外网时，会提示打开上传页：把发布页上的 `ipqi-shellinstall-test.6.bin` 下载到电脑，再在上传页选择它。页面地址以命令输出为准，一般是 `http://路由器地址:8088/`。
 4. 安装页上依次：看核对结果 → 生成备份并下载保存 → 写入 → 重启。
 
 备份里有这台机器的校准数据和 MAC，只留给自己，不要上传到网上。装完不管成不成功，都请[告诉我们结果](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml)。
