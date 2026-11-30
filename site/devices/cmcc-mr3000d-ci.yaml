@@ -24,7 +24,7 @@ tested:
 not_tested:
   - "LED、Reset 和 WPS 按键"
   - "救援页「固件更新」写 rootfs（新的 UBI 写入方式已经合入代码，这台还没实机测过）"
-  - "从原厂 SSH 一键安装"
+  - "系统内安装：只在 qemu 模拟里测过（用本机型的分区备份），还没有用户实机装过"
 warnings:
   - "原厂 U-Boot 要先敲一个空格打断自动启动，然后输入密码 `netpower`。"
 slots:
@@ -37,7 +37,8 @@ ttl:
   interrupt: 先敲一个**空格**打断自动启动，再输入密码 `netpower` 回车
   port: LAN 口（WAN 口也能进救援页）
 shell:
-  access: "上游 OpenWrt 的安装说明里，原厂网页的 ping 功能可以注入命令开 telnet。我们还没有在样机上按这个方法走过。"
+  open: true
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。上游 OpenWrt 的安装说明里，原厂网页的 ping 功能可以注入命令开 telnet。我们还没有在样机上按这个方法走过。"
 rescue:
   how: TTL 截停启动后输入 `httpd`
   address: 192.168.1.1

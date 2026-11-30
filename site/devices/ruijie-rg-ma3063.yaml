@@ -44,7 +44,7 @@ install:
   method: ttl
 shell:
   open: true
-  access: "工厂接口开启 SSH 和 Telnet 已在样机实测，`admin` 登录实际为 root；重启后两者都会关闭，每次重启后要重新开启。[开启步骤与验证范围](/install/shell#ma3063-stock-shell)。系统内安装测试版 [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) 已发布（V1.00 装的仍是 v0.2.0 的 U-Boot，和 test.1 相同），不拆机就能装，[步骤](/install/shell#ma3063-install)；写入失败仍需 TTL 救回。"
+  access: "工厂接口开启 SSH 和 Telnet 已在样机实测，`admin` 登录实际为 root；重启后两者都会关闭，每次重启后要重新开启。[开启步骤与验证范围](/install/shell#ma3063-stock-shell)。系统内安装测试版 [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) 已发布（V1.00 装的仍是 v0.2.0 的 U-Boot，和 test.1 相同），不拆机就能装，[步骤](/install/shell#ma3063-install)；写入失败仍需 TTL 救回。"
 ttl:
   voltage: 1.8 V
   pins: GPIO28/29
@@ -62,4 +62,4 @@ recovery:
   - 启动程序本身损坏时，需要 TTL 加 RAM 试跑包重新进救援页，或者用编程器；先到 QQ 群 1131957442 联系维护者。
 links:
   - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
-  - { text: 系统内安装测试版 shellinstall-test.2, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2" }
+  - { text: 系统内安装测试版 shellinstall-test.5, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5" }

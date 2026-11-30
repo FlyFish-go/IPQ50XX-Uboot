@@ -31,6 +31,9 @@ warnings:
 - The test unit has no MAC at the start of ART, so the rescue page does not offer an entry for writing ART.
 slots:
   note: Stock uses BOOTCONFIG to select the rootfs slot (measured on the test unit).
+shell:
+  open: true
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware)."
 ttl:
   interrupt: Press any key during the stock U-Boot countdown
   port: LAN port

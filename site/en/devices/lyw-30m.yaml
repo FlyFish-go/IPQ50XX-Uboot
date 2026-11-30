@@ -20,7 +20,7 @@ tested:
 not_tested:
 - Reset and WPS buttons
 - Item-by-item check of LED colours and blink patterns
-- One-click install from the stock system over SSH
+- "In-system install: only tested in a qemu simulation built from this model's partition backup; no user has installed it on real hardware yet"
 warnings:
 - '**The China Telecom / Aifeixun CMLYQ706X is not supported by this build.** A user''s CMLYQ706X reported machid `0x8040000`, not the LYW-30M''s `0x8040002`; after flashing it no longer boots and needs a flash programmer to recover ([#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)). Online claims that it is the same hardware as the LYW-30M are not reliable.'
 - 'Before flashing, check the board ID on TTL: it must be `0x8040002`. If it is anything else, do not flash, even if the model name and the case match.'
@@ -29,6 +29,9 @@ warnings:
 - A China Unicom VS010 whose CDT was changed by a third-party tool (such as uBootKit) may not have board ID `0x8040002` and is not supported by this build.
 slots:
   note: Stock uses BOOTCONFIG to select the boot slot. On the test unit the second boot chain is empty and U-Boot refuses to point the flag at an empty copy, so in practice only the first chain runs.
+shell:
+  open: true
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware)."
 ttl:
   port: Stock LAN port (either the GE port or a switch port)
 rescue:

@@ -25,7 +25,7 @@ not_tested:
   - "Reset、Mesh 按键"
   - "失败启动时「标记失败槽并重启」的路径（只在设计上走通）"
   - "Redmi / CR8808 / CR8809 等别名机型"
-  - "从原厂 SSH 一键安装"
+  - "系统内安装：只在 qemu 模拟里测过（用本机型的分区备份），还没有用户实机装过"
 warnings:
   - "同一硬件，未实机验证：小米 CR8808、CR8809、Redmi AX3000（RA81，M79 / M81 两版）。第三方 OpenWrt 项目用同一个设备树覆盖这几款，GPIO 和 CR8806 一致，但我们没有看过它们的启动链、分区表和安全启动状态。刷入前先做 RAM 试跑，并核对原厂的 `nvram get model`。"
   - "部分小米机型的零售版可能开启了安全启动，装之前必须确认熔丝是关闭的。"
@@ -43,7 +43,8 @@ notes:
   interrupt: "如果通电后串口一个字都没有，可能是原厂关了串口输出：先用 [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) 打开原厂 SSH，执行 `nvram set uart_en=1; nvram set boot_wait=on; nvram commit` 后重启再试。"
   verify: "冷启动后应进入原厂小米系统，地址 `192.168.31.1`。"
 shell:
-  access: "原厂系统没有现成的 SSH。社区工具 [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) 可以打开原厂 SSH。"
+  open: true
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。原厂系统没有现成的 SSH。社区工具 [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) 可以打开原厂 SSH。"
 rescue:
   how: TTL 截停启动后输入 `httpd`
   address: 192.168.1.1

@@ -23,7 +23,7 @@ tested:
 not_tested:
   - "Reset、WPS 按键"
   - "LED 颜色和闪烁节奏的逐项核对"
-  - "从原厂 SSH 一键安装"
+  - "系统内安装：只在 qemu 模拟里测过（用本机型的分区备份），还没有用户实机装过"
 warnings:
   - "**电信 / 爱飞迅 CMLYQ706X 不适用于本构建。** 有用户的 CMLYQ706X 实测 machid 是 `0x8040000`，和 LYW-30M 的 `0x8040002` 不同，刷入后无法启动，只能用编程器恢复（[#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)）。网上说它和 LYW-30M 同硬件，这个说法不可信。"
   - "刷入前先在 TTL 里核对板级 ID：必须是 `0x8040002`。不是这个值就不要刷，哪怕型号、外观都对得上。"
@@ -35,6 +35,9 @@ slots:
   note: "原厂用 BOOTCONFIG 选启动槽。样机上第二套启动链是空的，U-Boot 会拒绝把标志指向空副本，所以实际只跑第一套。"
 install:
   method: ttl
+shell:
+  open: true
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。"
 ttl:
   pins: GPIO20/21
   fdt: "0x4a9c4004"

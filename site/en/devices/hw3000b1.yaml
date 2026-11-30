@@ -17,13 +17,14 @@ tested:
 not_tested:
 - The newest build (after LED lighting and LAN priority) has not been reflashed; only earlier builds were tested
 - Reset and WPS buttons
-- One-click install from the stock system over SSH
+- "In-system install: only tested in a qemu simulation built from this model's partition backup; no user has installed it on real hardware yet"
 slots:
   note: Stock uses BOOTCONFIG to select the boot slot.
 notes:
   interrupt: The test unit's stock system has a root shell on the serial console, with no password. This step needs the earlier U-Boot prompt, so do not miss it.
 shell:
-  access: The test unit's stock system has a root shell on the **serial console**, but we do not yet know how to get one over the network (Telnet / SSH).
+  open: true
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware). The test unit's stock system has a root shell on the **serial console**, but we do not yet know how to get one over the network (Telnet / SSH)."
 rescue:
   how: Interrupt boot with TTL, then enter `httpd`
 recovery:

@@ -35,7 +35,7 @@ slots:
   note: BOOTCONFIG dual system, the same as V1.00 (both BOOTCONFIG copies in the backup agree, rootfs record is 1). Unlike V1.00, the second set of QSEE, DEVCFG and CDT is complete on this unit.
 shell:
   open: true
-  access: 'The in-system install test build [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) now covers V3, with the same steps as V1.00: [enable SSH](/install/shell#ma3063-stock-shell), [install](/install/shell#ma3063-install). U-Boot has not run on a real V3 yet: for the first install, have TTL ready as a fallback, and please [report the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).'
+  access: 'The in-system install test build [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) now covers V3, with the same steps as V1.00: [enable SSH](/install/shell#ma3063-stock-shell), [install](/install/shell#ma3063-install). U-Boot has not run on a real V3 yet: for the first install, have TTL ready as a fallback, and please [report the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).'
 ttl:
   pins: GPIO20/21 (different from GPIO28/29 on V1.00)
 notes:
@@ -44,8 +44,8 @@ notes:
 links:
 - text: IPQ50XX-Uboot repository
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot
-- text: In-system install test build shellinstall-test.2
-  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2
+- text: In-system install test build shellinstall-test.5
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5
 - text: Submit a trial report
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml
 aliases: [RG-MA3063 hardware version 3.00, RG-MA3063 2FEM, wuhu3, mp03.5-c1]

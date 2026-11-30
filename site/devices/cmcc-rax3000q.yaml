@@ -35,6 +35,9 @@ slots:
   note: "原厂用 BOOTCONFIG 选 rootfs 槽（样机实测）。"
 install:
   method: ttl
+shell:
+  open: true
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。"
 ttl:
   fdt: "0x4a9c4004"
   interrupt: 原厂 U-Boot 倒数时按任意键

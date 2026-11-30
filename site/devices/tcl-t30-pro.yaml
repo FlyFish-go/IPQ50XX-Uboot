@@ -21,7 +21,7 @@ tested:
 not_tested:
   - "最新构建（LED 初始化及之后的版本）：1A 和 1.5A 都还没有重新刷过，需要重刷并冷启动复测"
   - "Reset、WPS 按键和 LED"
-  - "从原厂 SSH 一键安装"
+  - "系统内安装：只在 qemu 模拟里测过（用本机型的分区备份），还没有用户实机装过"
   - "原厂 `factory` 分区里的 MAC 在救援页的显示"
 warnings:
   - "串口 RX 对 GND 有一个电阻，**要拆掉才能输入**：1A 版是 **R5596**，1.5A 版是 **R5600**。"
@@ -32,6 +32,9 @@ slots:
   note: "按 BOOTCONFIG 构建；T30 原厂分区布局下的双系统切换没有逐项验证。"
 install:
   method: ttl
+shell:
+  open: true
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。"
 ttl:
   voltage: 1.8 V
   pins: GPIO20/21

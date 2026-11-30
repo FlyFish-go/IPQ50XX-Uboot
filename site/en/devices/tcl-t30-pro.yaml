@@ -17,7 +17,7 @@ tested:
 not_tested:
 - 'The newest build (LED initialisation and later): neither 1A nor 1.5A has been reflashed; reflash and cold-boot retesting are needed'
 - Reset and WPS buttons and LEDs
-- One-click install from the stock system over SSH
+- "In-system install: only tested in a qemu simulation built from this model's partition backup; no user has installed it on real hardware yet"
 - How the MAC in the stock `factory` partition is shown on the rescue page
 warnings:
 - 'There is a resistor from serial RX to GND; **remove it to allow input**: R5596 on the 1A version, R5600 on the 1.5A version.'
@@ -28,6 +28,9 @@ slots:
 notes:
   wire: '**A resistor must be removed first to allow input**: a resistor connects serial RX to GND on the T30 Pro, so without removing it the serial console can only show output, not accept typing. **Remove R5596 on the 1A version, R5600 on the 1.5A version.** Check the label on the bottom of the router first to identify the version.'
   prepare: First check that the label on the bottom of the router says T30 Pro, and note whether it is the 1A or 1.5A version (the two versions have different stock U-Boot; include this in your report).
+shell:
+  open: true
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware)."
 rescue:
   how: Interrupt boot with TTL, then enter `httpd`
 recovery:

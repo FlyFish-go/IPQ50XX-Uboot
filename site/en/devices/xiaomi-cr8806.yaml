@@ -23,7 +23,7 @@ not_tested:
 - Reset and Mesh buttons
 - The path for "mark the failed slot and reboot" on a failed boot (verified by design only)
 - Alias models Redmi / CR8808 / CR8809
-- One-click install from the stock system over SSH
+- "In-system install: only tested in a qemu simulation built from this model's partition backup; no user has installed it on real hardware yet"
 warnings:
 - 'Same hardware, not verified on a real unit: Xiaomi CR8808, CR8809 and Redmi AX3000 (RA81, M79 / M81 versions). Third-party OpenWrt projects use one device tree for all of these, and the GPIOs are the same as on the CR8806, but we have not seen their boot chains, partition tables or secure boot states. Run a RAM trial before flashing and check the stock `nvram get model`.'
 - Retail versions of some Xiaomi models may have secure boot enabled. Before installing, you must confirm that the fuse is disabled.
@@ -35,7 +35,8 @@ notes:
   interrupt: If there is no output on the serial console after power-on, the stock system may have disabled serial output. First use [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) to enable stock SSH, then run `nvram set uart_en=1; nvram set boot_wait=on; nvram commit` and reboot before trying again.
   verify: After a cold boot it should enter the stock Xiaomi system at `192.168.31.1`.
 shell:
-  access: The stock system has no ready-to-use SSH. The community tool [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) can enable stock SSH.
+  open: true
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware). The stock system has no ready-to-use SSH. The community tool [XMiR-Patcher](https://github.com/openwrt-xiaomi/xmir-patcher) can enable stock SSH."
 rescue:
   how: Interrupt boot with TTL, then enter `httpd`
 recovery:

@@ -38,7 +38,7 @@ install:
   method: ttl
 shell:
   open: true
-  access: "系统内安装测试版 [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) 已加入 V3，步骤和 V1.00 相同：[开启 SSH](/install/shell#ma3063-stock-shell)、[安装](/install/shell#ma3063-install)。U-Boot 还没在 V3 实机上跑过，第一次安装请找好 TTL 兜底，装完请[告诉我们结果](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml)。"
+  access: "系统内安装测试版 [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5) 已加入 V3，步骤和 V1.00 相同：[开启 SSH](/install/shell#ma3063-stock-shell)、[安装](/install/shell#ma3063-install)。U-Boot 还没在 V3 实机上跑过，第一次安装请找好 TTL 兜底，装完请[告诉我们结果](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml)。"
 ttl:
   pins: GPIO20/21（和 V1.00 的 GPIO28/29 不同）
   fdt: "0x4a984004"
@@ -47,5 +47,5 @@ notes:
   rescue: "**不要**执行 `bootconfig set all`。记录每个灯的实际表现。"
 links:
   - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
-  - { text: 系统内安装测试版 shellinstall-test.2, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2" }
+  - { text: 系统内安装测试版 shellinstall-test.5, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5" }
   - { text: 提交试跑报告, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml" }

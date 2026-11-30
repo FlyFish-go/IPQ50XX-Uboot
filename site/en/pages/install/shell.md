@@ -1,41 +1,82 @@
 ---
 title: In-system install (Telnet / SSH)
-description: Install U-Boot from the stock system without opening the case. Test build shellinstall-test.2 supports the Ruijie RG-MA3063 hardware 1.00 and V3 (2FEM).
+description: Install U-Boot from the system the router is running, without opening the case. Test build shellinstall-test.5 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M and CUCC VS010.
 ---
 
 # In-system install (Telnet / SSH)
 
-The in-system install test build [shellinstall-test.2](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2) is released and **supports the Ruijie RG-MA3063 hardware 1.00 and V3 (2FEM)**. Both use the same command; the installer detects which one it runs on. [Steps below](#ma3063-install). Hardware 1.00 was tested on our bench unit; V3 was only simulated on a full backup of a real unit, and U-Boot has not run on a real V3 yet, see the [V3 model page](/devices/ruijie-rg-ma3063-v3). Other models are not open yet; use the method on the model page: [BootBridge web install](/install/bootbridge) for H3C, [TTL serial install](/install/ttl) for other models.
+No need to open the case or use TTL: run our installer on the system the router is running. The installer checks the router, makes a backup, writes U-Boot and reads it back to check it. It stops if any check fails. For H3C models use the [BootBridge web install](/install/bootbridge).
 
-## What it is
+**Requirement: you can already log in to the router as root over SSH or Telnet.** The stock system and third-party firmware such as OpenWrt both work, including units with a modified (big-partition) partition table. This site does not cover how to enable SSH or Telnet; use your model's community method. Only the RG-MA3063 method is [described below](#ma3063-stock-shell).
 
-No need to open the case: enable Telnet or SSH in the stock system, get a root command line, and run our installer. The installer checks the router, makes a backup, writes U-Boot and reads it back to check it. It stops if any check fails.
+Current test build: [shellinstall-test.5](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5).
 
-This will be the main install method for ordinary users in the future. TTL is reserved for the first person to verify each model and for debricking when something goes wrong.
+## Supported models { #models }
 
-## Why it is not open yet
+The installer recognises the model by the board ID in the CDT on flash and by the partition table, not by the label on the case.
 
-- Every model has a different way to get root: some stock systems include SSH, some need community tools, some need a flaw in the stock web page, and some have no public method at all;
-- The stock kernel may mark the partition holding U-Boot as read-only. In that case you cannot write it from the system. We need to check this first;
-- If a write from the system fails, you cannot recover without a serial console. So someone must first walk through the process with TTL on real hardware for each model and confirm that recovery works, before we open it to ordinary users.
+| Model | CDT board ID | In-system install |
+|---|---|---|
+| [Ruijie RG-MA3063 hardware 1.00](/devices/ruijie-rg-ma3063) | `0x08040000` | Tested on our bench unit |
+| [Ruijie RG-MA3063 V3](/devices/ruijie-rg-ma3063-v3) | `0x08040004` | Installed by a user on real hardware |
+| [CMCC RAX3000Q / RAX3000QY](/devices/cmcc-rax3000q) | `0x08040000` | Installed by users on real hardware (incl. third-party firmware and big partitions) |
+| [CMCC MR3000D-CI](/devices/cmcc-mr3000d-ci) | `0x08040802` | Simulated from this model's partition backup |
+| [Hangxin HW3000B1](/devices/hw3000b1) | `0x08040002` | Same |
+| [Xiaomi CR8806](/devices/xiaomi-cr8806) | `0x08040000` | Same |
+| [TCL T30 Pro (1A, 1.5A)](/devices/tcl-t30-pro) | `0x08040000` | Same |
+| [Lingyan LYW-30M](/devices/lyw-30m), and the same-board CUCC VS010 (MP03.3) | `0x08040002` | Same |
+| CUCC VS010, China Telecom CMLYQ706X (MP02.1) | `0x08040000` | Same; this U-Boot has only run on one user's 706X, we have not verified it on real hardware |
+
+**CUCC VS010 MAX is not supported.** Its board ID and partition table are the same as the LYW-30M's. On its stock system the installer recognises it and refuses; on third-party firmware it cannot tell it apart and treats it as an LYW-30M. Do not run the installer on a MAX.
+
+## Install steps { #install }
+
+1. Log in to the router as root over SSH or Telnet.
+2. Open the [shellinstall-test.5 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.5), pick the file for your system, copy **the whole content**, paste it into the command line and press Enter:
+   - Stock systems: `command.txt`. It is several dozen lines, but it is one command.
+   - OpenWrt-style systems (no `base64` command): `command-openwrt.txt`. Each line is one download address; if the first fails, use the next.
+3. The command first tries to download the package from GitHub and Gitee. If the router has no internet access, it asks you to open an upload page: download `ipqi-shellinstall-test.5.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://<router address>:8088/`.
+4. On the install page: read the checks → create the backup and download it → write → reboot.
+
+The backup holds this unit's calibration data and MACs. Keep it to yourself; do not upload it anywhere. Whether it works or not, please [tell us the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).
 
 ## What the installer checks
 
 Before writing, every item below must match. Otherwise the installer refuses to write:
 
-1. Model: the board model in the device tree and the stock firmware marker both match the model data;
-2. The partition table names, sizes and offsets match the model data;
-3. Secure boot is off: `/sys/devices/system/qfprom/qfprom0/authenticate` must be `0`;
-4. The partition holding U-Boot is readable and writable;
+1. Model: one of the three ways below recognises the model, **and** the board ID in the CDT on flash matches it:
+   - Stock system: the board model in the device tree plus the stock firmware marker;
+   - Third-party firmware: the board name in the device tree (`compatible`);
+   - Neither: the partition table on flash exactly matches the model data.
+
+   Some models have identical partition tables (MR3000D-CI and HW3000B1, LYW-30M and VS010); only the board ID tells them apart. If a unit looks like two models at once, the installer refuses instead of guessing.
+2. The offsets and sizes of the U-Boot, BOOTCONFIG and ART partitions match the model data;
+3. Secure boot is off (if a third-party system cannot read it, the installer goes on with what is known for this model; if it reads as on, it refuses);
+4. The U-Boot partitions are writable, have no bad blocks and both copies read completely; both BOOTCONFIG copies agree on which U-Boot copy is in use;
 5. The package contains U-Boot for this model.
 
-It also reads both U-Boot copies to confirm there are no bad blocks and that each reads completely, and uses BOOTCONFIG to tell which copy is in use.
+Then it packs the boot-related partitions into a backup, which must be downloaded in the browser before writing is allowed. It writes the spare U-Boot copy first and the one in use second, and reads each back byte by byte. It writes only these two U-Boot copies; other partitions and the current system are left alone.
 
-Then it packs the boot-related partitions into a backup, which must be downloaded in the browser before writing is allowed. It writes the spare U-Boot copy first and the one in use second, and reads each back byte by byte.
+## Picking the model by hand (forced install) { #force }
 
-## Progress by model
+When automatic recognition fails (most often third-party firmware with a modified partition table), the install page lists all models and you can pick one and force the install. You must type the chosen model's code on the page to confirm.
 
-{{shell_table}}
+**A forced install is at your own risk. The author takes no responsibility whatsoever.**
+
+After a manual pick the installer still checks:
+
+- The board ID in the CDT on flash matches the chosen model;
+- The boot area of the partition table on flash (SBL1 to TRAINING) matches the chosen model;
+- Items 2 to 5 above, plus the backup, the write order and the read-back check, all unchanged.
+
+It cannot tell apart different models with the same board ID, and their boot areas are the same too:
+
+- `0x08040000`: RG-MA3063 hardware 1.00, RAX3000Q(Y), CR8806, T30 Pro, VS010 / 706X (MP02.1);
+- `0x08040002`: HW3000B1, LYW-30M / VS010 (MP03.3), VS010 MAX.
+
+Pick the wrong one among these and the installer will not stop you; the unit may not boot afterwards and only TTL or a programmer can recover it. Make sure of your model first.
+
+This project's U-Boot is dual-system and works with big-partition layouts: on a RAX3000QY a user force-installed it on third-party firmware with big partitions, and it booted normally.
 
 ## RG-MA3063: enable stock SSH { #ma3063-stock-shell }
 
@@ -74,17 +115,9 @@ On our RG-MA3063 hardware 1.00 unit, the factory endpoint enabled SSH and Telnet
 
 Method source: [Enabling SSH on the Ruijie RG-MA3063](https://blog.kokomi.me/posts/enable-ssh-for-rg-ma3063/). The results within the scope above were reproduced on the project maintainer's unit.
 
-### Install the test build { #ma3063-install }
+### Install { #ma3063-install }
 
-First complete "Enable and log in" above. You can run `cat /proc/device-tree/model` to see the board: ending in `AP-MP02.1` is hardware 1.00, `AP-MP03.5-C1` is V3, `AP-MP03.5-C2` is V4 (not supported, the installer refuses it). Then:
-
-1. Open the [shellinstall-test.2 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.2), copy **the whole content** of `command.txt`, paste it into SSH and press Enter. It is several dozen lines, but it is one command.
-2. The command first tries to download the package from GitHub and Gitee. If the router has no internet access, it asks you to open an upload page: download `ipqi-shellinstall-test.2.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://192.168.10.1:8089/`.
-3. On the install page: read the checks → create the backup and download it → write → reboot.
-
-After the reboot SSH is closed and the stock system starts as usual. The backup holds this unit's calibration data and MACs; do not upload it anywhere.
-
-**V3 users:** U-Boot has not run on a real V3 yet. If the unit does not boot after the write, only TTL or a programmer can recover it. Before the first install, save the backup and have someone with TTL ready; whether it works or not, please [tell us](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).
+First complete "Enable and log in" above, then follow the [install steps](#install). You can run `cat /proc/device-tree/model` to see the board: ending in `AP-MP02.1` is hardware 1.00, `AP-MP03.5-C1` is V3, `AP-MP03.5-C2` is V4 (not supported, the installer refuses it). The stock LuCI already uses port 8088, so the install page is usually at `http://192.168.10.1:8089/`; use the address the command prints. After the reboot SSH is closed and the stock system starts as usual.
 
 ### In-system install on the bench { #ma3063-bench }
 
@@ -100,8 +133,12 @@ Then the release package of the test build was run through in a browser: upgradi
 
 Only this one unit has been verified. If a write fails, recovery needs a TTL serial console.
 
+## Progress by model
+
+{{shell_table}}
+
 ## How you can help
 
-- Tell us how to get root: how to enable Telnet or SSH in the stock system on your model. Include a source link and post it in [GitHub Issues](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues);
-- Provide read-only information. Run `cat /proc/mtd` and `cat /sys/devices/system/qfprom/qfprom0/authenticate` on the stock command line, and paste the output into an Issue (without private information);
-- Please do not upload a whole-flash backup, the ART partition, or stock firmware files.
+- Tell us the result after installing, success or failure: [send a report](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml);
+- If the installer refused your router, paste the "model" line from the install page into [GitHub Issues](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues);
+- Please do not upload a whole-flash backup, the ART partition, the backup made by the install page, or stock firmware files.
