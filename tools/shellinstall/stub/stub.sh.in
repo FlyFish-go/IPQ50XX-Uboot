@@ -10,14 +10,26 @@ D=${IPQI_DIR:-/tmp/ipqi}
 say() { echo "[ipqi] $*"; }
 die() { say "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
-pkg_ok() { [ -f "$1" ] || return 1; set -- $(sha256sum "$1"); [ "$1" = "$SHA" ]; }
+pkg_ok() { [ -f "$1" ] && [ "$("$D/h256" "$1")" = "$SHA" ]; }
 
 case "$(uname -m)" in armv7*|armv8*|aarch64) ;; *) die "不支持的处理器：$(uname -m)" ;; esac
 [ -n "$IPQI_SIM" ] || [ "$(id -u 2>/dev/null)" = 0 ] || die "需要 root"
-have sha256sum || die "缺少命令 sha256sum"
+have sha256sum || have openssl || die "缺少命令 sha256sum（也没有 openssl）"
 have setsid || have start-stop-daemon || die "缺少 setsid 和 start-stop-daemon"
 mkdir -p "$D/www/cgi-bin" || die "无法创建 $D"
 cd "$D" || exit 1
+# SHA-256 of a file: busybox/coreutils sha256sum, else openssl (Xiaomi stock
+# busybox has no sha256sum). Self-test on an empty file before trusting it.
+cat > h256 <<'EOH'
+#!/bin/sh
+if command -v sha256sum >/dev/null 2>&1; then set -- $(sha256sum "$1"); echo "$1"
+else set -- $(openssl dgst -sha256 "$1" 2>/dev/null); [ $# -gt 0 ] && eval "echo \${$#}"; fi
+EOH
+chmod 755 h256
+: > h256.empty
+[ "$(./h256 h256.empty)" = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ] ||
+	die "SHA-256 命令不能用"
+rm -f h256.empty
 [ -f uhttpd.pid ] && kill "$(cat uhttpd.pid)" 2>/dev/null
 [ -f pkg.pid ] && kill "$(cat pkg.pid)" 2>/dev/null
 rm -f uhttpd.pid pkg.pid pkg.part
@@ -57,8 +69,7 @@ cd "$D" || exit 1
 if [ -n "$A64_SHA" ] && [ "$(uname -m)" = aarch64 ]; then
 	rm -f pkg64
 	dd if=pkg bs=4096 skip="$A64_BLK" 2>/dev/null | head -c "$A64_SIZE" > pkg64
-	s=$(sha256sum pkg64)
-	[ "${s%% *}" = "$A64_SHA" ] || { echo "安装包里的 64 位程序校验不对"; exit 1; }
+	[ "$("$D/h256" pkg64)" = "$A64_SHA" ] || { echo "安装包里的 64 位程序校验不对"; exit 1; }
 	chmod 755 pkg64
 	IPQI_PKG="$D/pkg" exec "$D/pkg64" "$@"
 fi
@@ -116,8 +127,7 @@ echo "Content-Type: text/plain; charset=utf-8"; echo
 cd "$D" || exit 0
 [ "$CONTENT_LENGTH" = "$SIZE" ] || { cat >/dev/null; echo "文件大小不对：应为 $SIZE 字节"; exit 0; }
 head -c "$SIZE" > pkg.part
-set -- $(sha256sum pkg.part)
-[ "$1" = "$SHA" ] || { rm -f pkg.part; echo "文件校验不对，请下载 @VERSION@ 的安装包"; exit 0; }
+[ "$("$D/h256" pkg.part)" = "$SHA" ] || { rm -f pkg.part; echo "文件校验不对，请下载 @VERSION@ 的安装包"; exit 0; }
 mv pkg.part pkg; chmod 755 pkg
 echo ok
 ./bg pkg.pid pkg.log /bin/sh -c "sleep 1; kill \$(cat $D/uhttpd.pid) 2>/dev/null; sleep 1; exec $D/run serve -p $PORT -d $D"

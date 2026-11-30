@@ -671,13 +671,13 @@ serve_stop
 # 8e. A pick must agree with the unit: board ID, and the boot area of the flash table.
 force_unit; serve_sim
 post "force/$OTHER?confirm=$OTHER"
-[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && model_detail | grep -q "CDT 板号" && ok "8e: pick of a board with another board ID refused (CDT)" || { cat "$W/state.json"; die "8e: pick of another board ID refused"; }
+[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && [ "$(jget 'd["forced"]')" = False ] && jget 'd["result"]["message"]' | grep -q "CDT 板号" && ok "8e: pick of a board with another board ID refused (CDT)" || { cat "$W/state.json"; die "8e: pick of another board ID refused"; }
 post install; [ "$(jget 'd["result"]["code"]')" != ok ] && ok "8e: no install after a refused pick" || die "8e: no install after a refused pick"
 post "force/$OWN?confirm=$OWN"; [ "$(jget 'd["result"]["code"]')" = ok ] && [ "$(jget 'd["ready"]')" = True ] && ok "8e: the right pick after a refused one works" || die "8e: the right pick after a refused one works"
 serve_stop
 force_unit; nedit bootflip; serve_sim
 post "force/$OWN?confirm=$OWN"
-[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && model_detail | grep -q 启动区 && ok "8e: boot-area entry altered in the flash table: pick refused" || { cat "$W/state.json"; die "8e: boot-area entry altered"; }
+[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && [ "$(jget 'd["forced"]')" = False ] && jget 'd["result"]["message"]' | grep -q 启动区 && ok "8e: boot-area entry altered in the flash table: pick refused" || { cat "$W/state.json"; die "8e: boot-area entry altered"; }
 serve_stop
 [ -e "$SIM/write.log" ] && die "8e erased something"
 ok "8d/8e: refusals erased nothing"

@@ -730,19 +730,24 @@ static void do_force(const char *arg)
 	}
 	S.forced = pick;
 	S.backup_ready = S.backup_downloaded = 0;
-	free(S.payload);
-	S.payload = NULL;
 	run_checks();
-	set_result("force", S.c[C_MODEL].ok ? "ok" : "refused", "%s", S.c[C_MODEL].ok ?
-		   "已按手动选择的机型重新检查。强制安装，出了问题作者一概不负责" : S.c[C_MODEL].detail);
+	if (S.c[C_MODEL].ok) {
+		set_result("force", "ok", "已按手动选择的机型重新检查。强制安装，出了问题作者一概不负责");
+		return;
+	}
+	/* Refused: back to the pick list, with the reason. */
+	char why[sizeof(S.c[C_MODEL].detail)];
+
+	snprintf(why, sizeof(why), "%s", S.c[C_MODEL].detail);
+	S.forced = NULL;
+	run_checks();
+	set_result("force", "refused", "%s", why);
 }
 
 static void do_auto(void)
 {
 	S.forced = NULL;
 	S.backup_ready = S.backup_downloaded = 0;
-	free(S.payload);
-	S.payload = NULL;
 	run_checks();
 	set_result("auto", "ok", "已取消手动选择，重新自动识别");
 }
