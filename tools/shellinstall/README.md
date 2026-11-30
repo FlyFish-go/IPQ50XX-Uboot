@@ -59,6 +59,20 @@ python3 mkpkg.py --bin out/arm/ipqi --bin64 out/aarch64/ipqi --version <版本> 
 不设下面这些时按 MR3000D-CI 跑；测别的机型时给出：`ENTRY`（包里的路径）、`MARKER_FILE` / `MARKER_TEXT`（原厂标记）、
 `LAYOUT`（整张分区表，每行 `名字 偏移 大小`，十六进制，按机器当时的分区名，互为备份的两份可以是对调的名字）、
 `EXTRA_ENTRY`（再放一个别的机型的 U-Boot，确认本机拿到的是自己那份）、`BAD_MODELS`（每行一个必须被拒绝的设备树型号）。
+没有原厂标记的机型（HW3000B1、TCL T30 Pro）把 `MARKER_FILE` 设成空，此时必须给 `TP_COMPAT`；`TP_MODEL` 是第 6 节里第三方固件报的型号
+（默认 `CMCC RAX3000Q`）。第 8 节用到的可选变量：`SECOND_COMPAT`（另一个板号相同的机型的 compatible，8c）、
+`DENY_INFO`（被 `.deny_file` 排除的那款机型的 `/etc/device_info`，8f）。
+
+第 8 节每次都跑，测 0:CDT 里的板号和手动选择：
+
+- 8a CDT 板号（最后一字节）被改掉，原厂标记、设备树 compatible、闪存分区表三种识别方式都拒绝（先各跑一遍未改的对照）；
+- 8b 两份 CDT 都能读但板号不同时拒绝；CDT_1 被擦掉、或和 CDT 相同时照常通过；
+- 8c 设备树 compatible 同时列出两个板号相同的机型：拒绝（“同时像”）；
+- 8d 分区表被换成“前 15 项 + 一个大 rootfs”、没有标记也没有 compatible：认不出；不带确认或确认写错时 `/api/force/<id>` 被拒、`forced` 仍为 false；
+  确认正确后全部检查通过，下载备份、安装，NAND 只有两份 APPSBL 变成新 U-Boot（先写备用那份），其余字节不变；`/api/auto` 回到未识别；
+- 8e 手动选一个板号不同的机型被拒（CDT）；选对但 SBL1 到 TRAINING 中某一项被改掉也被拒（启动区），拒绝后改选正确的仍可用；
+- 8f `.deny_file` 命中（VS010 MAX 的 `/etc/device_info`）时在原厂系统上拒绝；同一台机器换成第三方固件后认得出——这是已知的限制，
+  第三方固件上分不出 MAX 和 LYW-30M（分区表和板号都一样）。
 需要 binfmt_misc 的 qemu-arm（第 7 节还要 qemu-aarch64）带 F 标志（chroot 里才能用）。
 
 ## 任何固件都能装的机型（RAX3000Q(Y)）

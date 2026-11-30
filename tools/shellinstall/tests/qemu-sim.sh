@@ -22,8 +22,15 @@
 #                 U-Boot), to prove the unit gets its own one
 #   TP_COMPAT     for an any-firmware profile: its compatible string; adds
 #                 section 6, the unit running third-party firmware
+#   TP_MODEL      the model string such firmware reports (default "CMCC RAX3000Q")
 #   TP_COMPAT_ALT optional: another compatible the profile accepts, with
 #                 TP_MODEL_ALT the model such firmware reports (6h)
+#   SECOND_COMPAT optional: compatible of another of our boards with the SAME
+#                 board ID as this one (8c: both claiming the unit = refused)
+#   DENY_INFO     optional: /etc/device_info of the sibling the profile's deny
+#                 marker excludes (8f)
+#   MARKER_FILE   may be set empty for a board with no stock marker (then
+#                 TP_COMPAT is required)
 #   ROOTFS64      optional: a 64-bit OpenWrt rootfs (aarch64 busybox, uhttpd,
 #                 uclient-fetch); adds section 7, the stub on an arm64 kernel
 # The stub, uhttpd and the upload CGI run chrooted into a copy of the stock
@@ -34,9 +41,14 @@ set -euo pipefail
 echo "qemu-sim: start"
 : "${ROOTFS:?}" "${DUMP:?}" "${UBOOT:?}" "${MODEL:?}" "${ARM_CC:?}" "${A64_CC:?}"
 ENTRY=${ENTRY:-uboot/cmcc-mr3000d-ci.mbn}
-MARKER_FILE=${MARKER_FILE:-/etc/openwrt_release}
-MARKER_TEXT=${MARKER_TEXT:-CMIOT-SR}
-grep -qF -- "$MARKER_TEXT" "$ROOTFS$MARKER_FILE" || { echo "FAIL $ROOTFS$MARKER_FILE has no $MARKER_TEXT"; exit 1; }
+MARKER_FILE=${MARKER_FILE-/etc/openwrt_release}
+MARKER_TEXT=${MARKER_TEXT-CMIOT-SR}
+TP_MODEL=${TP_MODEL:-CMCC RAX3000Q}
+if [ -n "$MARKER_FILE" ]; then
+	grep -qF -- "$MARKER_TEXT" "$ROOTFS$MARKER_FILE" || { echo "FAIL $ROOTFS$MARKER_FILE has no $MARKER_TEXT"; exit 1; }
+else
+	[ -n "${TP_COMPAT:-}" ] || { echo "FAIL no marker needs TP_COMPAT"; exit 1; }
+fi
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 W=$(realpath "${WORK:-$(mktemp -d)}")
 PORT=${PORT:-18088}
@@ -109,8 +121,10 @@ for p in parts:
 open(s + '/nand.bin', 'wb').write(nand)
 PY
 	printf '%s' "$MODEL" > "$s/fs/proc/device-tree/model"
-	mkdir -p "$(dirname "$s/fs$MARKER_FILE")"
-	cp "$ROOTFS$MARKER_FILE" "$s/fs$MARKER_FILE"
+	if [ -n "$MARKER_FILE" ]; then
+		mkdir -p "$(dirname "$s/fs$MARKER_FILE")"
+		cp "$ROOTFS$MARKER_FILE" "$s/fs$MARKER_FILE"
+	fi
 	echo 0 > "$s/fs/sys/devices/system/qfprom/qfprom0/authenticate"
 }
 
@@ -393,7 +407,7 @@ if [ -z "${TP_COMPAT:-}" ]; then
 	done <<< "${BAD_MODELS:-}"
 else
 	printf 'Qualcomm IPQ5018/AP-MP03.1' > "$SIM/fs/proc/device-tree/model"; by_table "other model"; reset
-	sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; by_table "no OEM marker"; reset
+	if [ -n "$MARKER_FILE" ]; then sed -i "s/$MARKER_TEXT/OTHER/" "$SIM/fs$MARKER_FILE"; by_table "no OEM marker"; reset; fi
 fi
 sed -i '/^0:APPSBL_1 /s/ 0$/ 1/' "$SIM/parts.txt"; expect_fail "U-Boot 分区可写" 只读; reset
 sed -i '/^0:ART /s/0x100000/0x80000/' "$SIM/parts.txt"; expect_fail 分区表 0:ART; reset
@@ -434,7 +448,8 @@ serve_stop
 if [ -n "${TP_COMPAT:-}" ]; then
 	tp() { # model compat(or "") names(lower|keep)
 		reset
-		rm -f "$SIM/fs$MARKER_FILE" "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"
+		[ -z "$MARKER_FILE" ] || rm -f "$SIM/fs$MARKER_FILE"
+		rm -f "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"
 		printf '%s' "$1" > "$SIM/fs/proc/device-tree/model"
 		[ -z "$2" ] || printf '%s\0qcom,ipq5018\0' "$2" > "$SIM/fs/proc/device-tree/compatible"
 		[ "$3" != lower ] || { awk '{ $1 = tolower($1); print }' "$SIM/parts.txt" > "$SIM/p" && mv "$SIM/p" "$SIM/parts.txt"; }
@@ -445,7 +460,7 @@ if [ -n "${TP_COMPAT:-}" ]; then
 			{ cat "$W/state.json"; return 1; }
 	}
 	# 6a. Mainline-style firmware: compatible names the board, lower-case names.
-	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	tp "$TP_MODEL" "$TP_COMPAT" lower
 	ready_by 系统设备树 && ok "third-party fw (compatible, lower-case names, no qfprom): all checks pass" || die "third-party fw: all checks pass"
 	serve_sim; get_backup
 	rm -rf "$W/bk"; mkdir "$W/bk"; (cd "$W/bk" && unzip -q ../backup.zip)
@@ -467,16 +482,16 @@ open(s + '/nand.bin', 'wb').write(n)
 PY
 	expect_fail 机型 不认识
 	# 6d. Compatible says so, but U-Boot partition is not where the table says: refused.
-	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	tp "$TP_MODEL" "$TP_COMPAT" lower
 	sed -i '/^0:appsbl_1 /s/0x140000/0x100000/' "$SIM/parts.txt"; expect_fail 分区表 0:APPSBL_1
 	# 6e. A readable secure-boot fuse still counts.
-	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	tp "$TP_MODEL" "$TP_COMPAT" lower
 	echo 1 > "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; expect_fail 安全启动 已开启
 	# 6f. Kernel hides a partition we only back up: fine; hides ART: refused.
-	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	tp "$TP_MODEL" "$TP_COMPAT" lower
 	sed -i '/^0:training /d' "$SIM/parts.txt"
 	check; [ "$(jget 'd["ready"]')" = True ] && ok "partition missing from the kernel but not needed: still ready" || die "partition missing but not needed"
-	tp "CMCC RAX3000Q" "$TP_COMPAT" lower
+	tp "$TP_MODEL" "$TP_COMPAT" lower
 	sed -i '/^0:art /d' "$SIM/parts.txt"; expect_fail 分区表 0:ART
 	# 6g. The OEM marker of another model plus a matching compatible elsewhere is irrelevant:
 	# a unit of another board (its own table, no compatible) stays refused.
@@ -516,7 +531,7 @@ if [ -n "${ROOTFS64:-}" ]; then
 	mkroot "$ROOTFS64" "$R3"
 	is_a64 "$R3/bin/busybox" && [ "$(readlink "$R3/bin/sh")" = busybox ] && ok "64-bit rootfs: /bin/sh is aarch64 busybox" || die "64-bit rootfs: /bin/sh is aarch64 busybox"
 	if [ -n "${TP_COMPAT:-}" ]; then
-		tp "CMCC RAX3000Q" "$TP_COMPAT" lower; A1=0:appsbl_1; A0=0:appsbl
+		tp "$TP_MODEL" "$TP_COMPAT" lower; A1=0:appsbl_1; A0=0:appsbl
 	else
 		reset; A1=0:APPSBL_1; A0=0:APPSBL
 	fi
@@ -551,6 +566,131 @@ if [ -n "${ROOTFS64:-}" ]; then
 	ok "section 7b/7c erased nothing"
 else
 	echo "SKIP 7: ROOTFS64 not set"
+fi
+
+# ---- 8. Board ID from 0:CDT, two boards at once, manual pick, deny marker.
+# OWN is the profile id of the unit under test (the package entry name).
+OWN=$(basename "$ENTRY" .mbn)
+OTHER=cmcc-mr3000d-ci; [ "$OWN" != "$OTHER" ] || OTHER=ruijie-rg-ma3063   # another board ID than OWN's
+nedit() { # op: cdt_flip | cdt1_flip | cdt1_copy | cdt1_erase | bigmibib | bootflip
+	python3 - "$SIM" "$@" <<'PY'
+import sys
+s, op = sys.argv[1:3]
+parts = {l.split()[0].upper(): (int(l.split()[1], 16), int(l.split()[2], 16)) for l in open(s + '/parts.txt')}
+n = bytearray(open(s + '/nand.bin', 'rb').read())
+def sub(o):  # index of the board ID's last byte, None if not a CDT
+    if n[o:o + 4] != b'CDT\0': return None
+    r = n[o + 14] | n[o + 15] << 8
+    assert (n[o + 16] | n[o + 17] << 8) == 5 and n[o + r] == 2
+    return o + r + 4
+c0, z = parts['0:CDT']; c1 = parts['0:CDT_1'][0]
+if op == 'cdt_flip':
+    for o in (c0, c1):
+        if sub(o) is not None: n[sub(o)] ^= 1
+elif op in ('cdt1_flip', 'cdt1_copy'):
+    n[c1:c1 + z] = n[c0:c0 + z]
+    if op == 'cdt1_flip': n[sub(c1)] ^= 1
+elif op == 'cdt1_erase':
+    n[c1:c1 + z] = b'\xff' * z
+else:
+    t = parts['0:MIBIB'][0] + 0x800; cnt = n[t + 12] | n[t + 13] << 8
+    assert cnt >= 16
+    if op == 'bigmibib':   # keep SBL1..TRAINING, one big rootfs after them
+        e = t + 16 + 28 * 15; attr = bytes(n[e + 24:e + 28])
+        n[e:t + 16 + 28 * cnt] = b'\xff' * (t + 16 + 28 * cnt - e)
+        n[e:e + 28] = b'rootfs'.ljust(16, b'\0') + (0x900000 // 0x20000).to_bytes(4, 'little') + \
+            ((len(n) - 0x900000) // 0x20000).to_bytes(4, 'little') + attr
+        n[t + 12:t + 16] = (16).to_bytes(4, 'little')
+    elif op == 'bootflip':  # TRAINING entry one block too big
+        n[t + 16 + 28 * 14 + 20] ^= 1
+    else:
+        raise SystemExit('nedit: ' + op)
+open(s + '/nand.bin', 'wb').write(n)
+PY
+}
+ready_via() { # how
+	check
+	[ "$(jget 'd["ready"]')" = True ] && jget 'd["checks"][0]["detail"]' | grep -q "按$1识别" || { cat "$W/state.json"; return 1; }
+}
+no_marker() { [ -z "$MARKER_FILE" ] || rm -f "$SIM/fs$MARKER_FILE"; }
+set_compat() { printf '%s\0' "$@" > "$SIM/fs/proc/device-tree/compatible"; }
+model_detail() { jget '[c["detail"] for c in d["checks"] if c["label"] == "机型"][0]'; }
+rm -f "$SIM/write.log"
+
+# 8a. A board ID in 0:CDT that is not the profile's refuses on every way of recognising.
+if [ -n "$MARKER_FILE" ]; then
+	reset; ready_via 原厂系统 && ok "8a control: stock firmware marker recognises the unit" || die "8a control: stock firmware marker"
+	nedit cdt_flip; expect_fail 机型 "CDT 板号"
+fi
+if [ -n "${TP_COMPAT:-}" ]; then
+	reset; no_marker; set_compat "$TP_COMPAT" qcom,ipq5018
+	ready_via 系统设备树 && ok "8a control: compatible recognises the unit" || die "8a control: compatible"
+	nedit cdt_flip; expect_fail 机型 "CDT 板号"
+	reset; no_marker
+	ready_via 闪存分区表 && ok "8a control: flash table recognises the unit" || die "8a control: flash table"
+	nedit cdt_flip; expect_fail 机型 "CDT 板号"
+fi
+
+# 8b. Two readable CDT copies must agree; an erased CDT_1 is normal.
+reset; nedit cdt1_flip; expect_fail 机型 "两份 CDT"
+reset; nedit cdt1_erase; check; [ "$(jget 'd["ready"]')" = True ] && ok "CDT_1 erased: still ready" || die "CDT_1 erased: still ready"
+reset; nedit cdt1_copy; check; [ "$(jget 'd["ready"]')" = True ] && ok "CDT_1 valid and equal: still ready" || die "CDT_1 valid and equal: still ready"
+
+# 8c. Two of our boards with the same board ID both claiming the unit: refused.
+if [ -n "${SECOND_COMPAT:-}" ]; then
+	reset; set_compat "$SECOND_COMPAT" qcom,ipq5018; expect_fail 机型 同时像
+	if [ -n "${TP_COMPAT:-}" ]; then
+		reset; no_marker; set_compat "$TP_COMPAT" "$SECOND_COMPAT" qcom,ipq5018; expect_fail 机型 同时像
+	fi
+else
+	echo "SKIP 8c: SECOND_COMPAT not set"
+fi
+
+# 8d. Manual pick: a unit that names nothing and has a flash table of its own.
+force_unit() { reset; no_marker; rm -f "$SIM/fs/sys/devices/system/qfprom/qfprom0/authenticate"; nedit bigmibib; }
+force_unit
+expect_fail 机型 不认识
+cp "$SIM/nand.bin" "$W/nand.force"
+serve_sim
+[ "$(jget 'd["forced"]')" = False ] && [ "$(jget 'd["ready"]')" = False ] && ok "8d: big-partition table, no marker, no compatible: not recognised" || die "8d: not recognised"
+post "force/$OWN"; [ "$(jget 'd["result"]["code"]')" = confirm ] && [ "$(jget 'd["forced"]')" = False ] && ok "8d: pick without confirm refused" || die "8d: pick without confirm refused"
+post "force/$OWN?confirm=$OTHER"; [ "$(jget 'd["result"]["code"]')" = confirm ] && [ "$(jget 'd["forced"]')" = False ] && ok "8d: pick with wrong confirm refused" || die "8d: pick with wrong confirm refused"
+post "force/nosuch?confirm=nosuch"; [ "$(jget 'd["result"]["code"]')" = unknown ] && ok "8d: unknown model id refused" || die "8d: unknown model id refused"
+[ "$(jget '[m for m in d["models"]] and 1')" = 1 ] && ok "8d: state lists the models" || die "8d: state lists the models"
+post "force/$OWN?confirm=$OWN"
+[ "$(jget 'd["result"]["code"]')" = ok ] && [ "$(jget 'd["forced"]')" = True ] && [ "$(jget 'd["ready"]')" = True ] || { cat "$W/state.json"; die "8d: correct confirm -> all checks pass"; }
+model_detail | grep -q 手动选择 && ok "8d: correct confirm -> all checks pass, marked as manual pick" || die "8d: marked as manual pick"
+get_backup
+post install; [ "$(jget 'd["result"]["code"]')" = ok ] || die "8d forced install: $(jget 'd["result"]')"
+if jget 'd["checks"][6]["detail"]' | grep -q 偏移较高; then A_FIRST=0:APPSBL; A_SECOND=0:APPSBL_1; else A_FIRST=0:APPSBL_1; A_SECOND=0:APPSBL; fi
+nandis "$W/nand.force" new new && order $A_FIRST $A_SECOND && ok "8d: forced install: both APPSBL new, spare first, everything else unchanged" || die "8d: forced install"
+post auto; [ "$(jget 'd["forced"]')" = False ] && [ "$(jget 'd["ready"]')" = False ] && model_detail | grep -q 不认识 && ok "8d: /api/auto back to unrecognised" || die "8d: /api/auto back to unrecognised"
+post "force/$OWN?confirm=$OWN"; [ "$(jget 'd["result"]["code"]')" = installed ] && ok "8d: no pick after the install" || die "8d: no pick after the install"
+serve_stop
+
+# 8e. A pick must agree with the unit: board ID, and the boot area of the flash table.
+force_unit; serve_sim
+post "force/$OTHER?confirm=$OTHER"
+[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && model_detail | grep -q "CDT 板号" && ok "8e: pick of a board with another board ID refused (CDT)" || { cat "$W/state.json"; die "8e: pick of another board ID refused"; }
+post install; [ "$(jget 'd["result"]["code"]')" != ok ] && ok "8e: no install after a refused pick" || die "8e: no install after a refused pick"
+post "force/$OWN?confirm=$OWN"; [ "$(jget 'd["result"]["code"]')" = ok ] && [ "$(jget 'd["ready"]')" = True ] && ok "8e: the right pick after a refused one works" || die "8e: the right pick after a refused one works"
+serve_stop
+force_unit; nedit bootflip; serve_sim
+post "force/$OWN?confirm=$OWN"
+[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && model_detail | grep -q 启动区 && ok "8e: boot-area entry altered in the flash table: pick refused" || { cat "$W/state.json"; die "8e: boot-area entry altered"; }
+serve_stop
+[ -e "$SIM/write.log" ] && die "8e erased something"
+ok "8d/8e: refusals erased nothing"
+
+# 8f. Deny marker: a sibling we do not cover, on its own stock firmware.
+if [ -n "${DENY_INFO:-}" ]; then
+	reset; mkdir -p "$SIM/fs/etc"; cp "$DENY_INFO" "$SIM/fs/etc/device_info"
+	expect_fail 机型 不认识
+	# Third-party firmware names nothing: such a unit is NOT told apart from this board.
+	reset; rm -f "$SIM/fs/etc/device_info"
+	ready_via 闪存分区表 && ok "8f: documented limitation: same unit on third-party firmware is recognised" || die "8f limitation"
+else
+	echo "SKIP 8f: DENY_INFO not set"
 fi
 
 echo "qemu-sim: ALL $PASS PASS"
