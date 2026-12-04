@@ -37,7 +37,7 @@ The BootBridge web app divides the whole process into six steps. It shows which 
 </figure>
 
 1. Select the model: open the [BootBridge web app](/bootbridge/) on this site and select the model from the label on the bottom of the router.
-2. Download the official firmware: the page gives the download address for the required version. For versions without a public link (NX30 R012, NX54), it gives a download command based on the router's SN.
+2. Download the official firmware: the page gives the download address for the required version. For NX30 R012, it gives a download command based on the router's SN; for NX54 R014 (no longer provided by H3C), it provides a mirror download link.
 3. Upgrade the system: log in to the stock web admin and upgrade to that version in the system upgrade page. Skip this if you already have it.
 4. Build the bridge package: return to BootBridge, load the same official firmware, and build the bridge package.
 5. Flash the bridge package: upload it in the system upgrade page of the stock web admin. The router reboots into the bridge system.
@@ -61,7 +61,7 @@ The new BootBridge (rule set BB2-R8) installs **U-Boot v0.2.0 release** directly
 
 Releasing after one or two flashes switches systems. See [Flash firmware and switch systems](/use/firmware#switch-systems). Machines that were installed with pre.5 using an older tool still follow the [old upgrade steps](/use/upgrade#h3c-nx30-family).
 
-The NX54 is under test: there is no public link for official firmware R014. The generator gives a download command based on the router's SN (as with NX30 R012). The stock system does not need upgrading first. It installs the U-Boot test build nx54-test.1. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
+The NX54 is under test: H3C no longer provides official firmware R014, so BootBridge step 2 provides a mirror download link and verifies the SHA-256 locally. The stock system does not need upgrading first. It installs the U-Boot test build nx54-test.1. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
 
 ## Frequently asked questions
 

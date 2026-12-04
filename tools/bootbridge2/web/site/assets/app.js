@@ -438,7 +438,12 @@
         '<button class="btn" data-copy="link" aria-label="' + esc(l.copyLink) + '">' + l.copyLink + '</button></div>' +
         (dlBusy || S.file.st === 'error' ? '<div class="fine">' + '<span>' + l.dlOpenHint + '</span></div>' : '');
     } else if (g.download === "manual") {
-      h += '<p class="how">' + l.manualFw + '</p>';
+      h += '<p class="how">' + (g.manualUrl ? l.manualFwLink : l.manualFw) + '</p>';
+      if (g.manualUrl) {
+        h += '<div class="linkrow"><div class="url"><span class="mono" title="' + esc(g.manualUrl) + '">' + esc(g.manualUrl) + '</span></div>' +
+          '<a class="btn' + (S.file.st === 'matched' ? '' : ' primary') + '" href="' + esc(g.manualUrl) + '" target="_blank" rel="noopener noreferrer">' + l.openNetdisk + '</a>' +
+          '<button class="btn" data-copy="manual-link" aria-label="' + esc(l.copyLink) + '">' + l.copyLink + '</button></div>';
+      }
     } else {
       h += snPanel();
     }
@@ -539,7 +544,7 @@
   function go(n) { if (n >= 1 && n <= 6) { S.step = n; render(); window.scrollTo(0, 0); } }
   function copyKey(k) {
     var g = G(), t = '';
-    if (k === 'sha') t = g.sha; else if (k === 'link') t = g.url; else if (k === 'maint') t = 'http://192.168.10.1/';
+    if (k === 'sha') t = g.sha; else if (k === 'link') t = g.url; else if (k === 'manual-link') t = g.manualUrl || ''; else if (k === 'maint') t = 'http://192.168.10.1/';
     else if (k === 'outsha') t = S.gen.sha || ''; else if (k === 'outname') t = S.gen.name || '';
     else if (k === 'diag') t = diag();
     else if (k === 'cmd') t = NX.command(CMDS[S.tab === 'ps51' ? 'ps51' : 'sh'], snValue());

@@ -166,6 +166,7 @@ def main():
     guide_js = [dict(id=g["id"], primary=g["primary"], alias=g.get("alias", ""), products=g.get("products", []),
                      version=g["version"], bytes=g["bytes"], sha=g["sha256"], url=g.get("url", ""),
                      download=g.get("download", "direct" if g.get("url") else "sn"),
+                     manualUrl=g.get("manual_url", ""),
                      login=g.get("login", ""), note=g.get("note", ""), ask=g.get("sn_ask", []),
                      testing=g["id"] == "NX54")
                 for g in guide["models"]]

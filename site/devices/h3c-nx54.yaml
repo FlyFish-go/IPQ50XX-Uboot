@@ -6,7 +6,7 @@ aliases: [NX54, Magic NX54]
 soc: IPQ5018
 status: verified
 family: H3C NX54
-summary: H3C Magic NX54（VER.A），U-Boot 测试版 nx54-test.1。不用拆机，用 BootBridge 网页工具安装；官方固件按路由器 SN 从 H3C 下载。BX54E 不支持。
+summary: H3C Magic NX54（VER.A），U-Boot 测试版 nx54-test.1。不用拆机，用 BootBridge 网页工具安装；官方已不再提供 R014，BootBridge 第 2 步给出网盘下载链接。BX54E 不支持。
 brief: 测试版，只在一台 NX54 上完整实测过
 hardware:
   - { label: 硬件, value: "IPQ5018、512 MB 内存、PCIe QCN9074（5 GHz）、QCA8337 交换机" }
@@ -25,7 +25,7 @@ install:
   oem_any: true
   uboot: nx54-test.1
 notes:
-  oem: H3C 没有公开 R014 的下载链接。BootBridge 第 2 步填路由器底部的 SN，网页给出一条命令，在自己电脑上运行，从 H3C 官方下载 R014 并校验。
+  oem: H3C 官方已不再提供 R014 固件。BootBridge 第 2 步给出网盘下载链接（https://wwaok.lanzouv.com/i0YGW4ih0ijc），下载后拖入页面会自动核对大小与 SHA-256。
 rescue:
   how: 断电，按住 Reset 再通电，指示灯闪满 3 下后松手
   address: 192.168.10.1

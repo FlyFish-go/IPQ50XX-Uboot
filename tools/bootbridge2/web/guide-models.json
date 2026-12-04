@@ -66,13 +66,10 @@
       "bytes": 32702464,
       "sha256": "c17feced39752548853a75620b7454288b7d011ec38c4bbe330018f3efcef897",
       "url": "",
-      "download": "sn",
+      "download": "manual",
+      "manual_url": "https://wwaok.lanzouv.com/i0YGW4ih0ijc",
       "login": "button",
-      "note": "NX54 VER.A；不支持 BX54E",
-      "sn_ask": [
-        "NX54V100R010",
-        "NX54V100R014"
-      ]
+      "note": "NX54 VER.A；不支持 BX54E"
     }
   ]
 }
