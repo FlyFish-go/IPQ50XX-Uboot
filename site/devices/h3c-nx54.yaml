@@ -6,8 +6,8 @@ aliases: [NX54, Magic NX54]
 soc: IPQ5018
 status: verified
 family: H3C NX54
-summary: H3C Magic NX54（VER.A），U-Boot 测试版 nx54-test.1。不用拆机，用 BootBridge 网页工具安装；官方已不再提供 R014，BootBridge 第 2 步给出网盘下载链接。BX54E 不支持。
-brief: 测试版，只在一台 NX54 上完整实测过
+summary: H3C Magic NX54（VER.A），U-Boot 版本 nx54-test.1。不用拆机，用 BootBridge 网页工具安装；官方已不再提供 R014，BootBridge 第 2 步给出网盘下载链接。BX54E 不支持。
+brief: 支持 BootBridge 网页安装与原厂双系统
 hardware:
   - { label: 硬件, value: "IPQ5018、512 MB 内存、PCIe QCN9074（5 GHz）、QCA8337 交换机" }
   - { label: 闪存, value: "SPI-NAND，按原厂 NAND 表支持 17 种型号（与 NX30 家族相同）；实机为 ESMT F50D1G41LB 128 MiB" }
@@ -31,7 +31,7 @@ rescue:
   address: 192.168.10.1
 slot_select: 按住 Reset 或 Mesh 键通电：指示灯闪 1 下松手启动一区，闪 2 下松手启动二区，并设为默认。
 warnings:
-  - 测试版：只在一台 NX54 VER.A 上完整实测过。安装前一定生成并下载完整备份。
+  - 安装前一定生成并下载完整备份。
   - BX54E 不支持，BootBridge 会拒绝。
 not_tested:
   - 桥接系统里长按 Mesh 键返回原厂（请用网页上的「返回原厂」按钮）
@@ -40,6 +40,6 @@ recovery:
   - 已装本项目 U-Boot 的，救援页里可以写回备份的分区。
   - 万一启动程序本身损坏，需要 TTL 串口或编程器，请先到 QQ 群 1131957442 联系维护者。
 links:
-  - { text: BootBridge 网页版（NX54 测试中）, url: "/bootbridge/" }
+  - { text: BootBridge 网页版, url: "/bootbridge/" }
   - { text: nx54-test.1 发布说明, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/nx54-test.1" }
   - { text: 配套固件：OpenWrt + NSS v0.1.0-pre.6, url: "https://github.com/FlyFish-go/H3C-Magic-NSS/releases/tag/v0.1.0-pre.6" }

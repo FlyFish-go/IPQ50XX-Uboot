@@ -1,5 +1,5 @@
-summary: 'H3C Magic NX54 (VER.A), U-Boot test build nx54-test.1. No disassembly is needed: install with the BootBridge web tool. H3C no longer provides R014; BootBridge step 2 provides a mirror download link. BX54E is not supported.'
-brief: Test build, fully tested on a single NX54 only
+summary: 'H3C Magic NX54 (VER.A), U-Boot nx54-test.1. No disassembly is needed: install with the BootBridge web tool. H3C no longer provides R014; BootBridge step 2 provides a mirror download link. BX54E is not supported.'
+brief: Supports BootBridge web install and stock dual system
 hardware:
 - label: Hardware
   value: IPQ5018, 512 MB RAM, PCIe QCN9074 (5 GHz), QCA8337 switch
@@ -21,7 +21,7 @@ rescue:
   how: Power off, hold Reset and power on, release after the LED has flashed 3 times
 slot_select: 'Hold Reset or Mesh while powering on: release after 1 LED flash to boot slot 1, or after 2 flashes to boot slot 2 and set it as the default.'
 warnings:
-- 'Test build: fully tested on a single NX54 VER.A only. Generate and download a full backup before installing.'
+- Generate and download a full backup before installing.
 - BX54E is not supported; BootBridge will reject it.
 not_tested:
 - Long-pressing Mesh in the bridge system to go back to stock (use the "Go back to stock" button on the web page instead)
@@ -30,7 +30,7 @@ recovery:
 - If this project's U-Boot is installed, the rescue page can write backed-up partitions back.
 - If the bootloader itself is damaged, you need a TTL serial console or a programmer. First contact the maintainer in the QQ group 1131957442.
 links:
-- text: BootBridge web version (NX54 under test)
+- text: BootBridge web version
   url: /bootbridge/
 - text: nx54-test.1 release notes
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/nx54-test.1

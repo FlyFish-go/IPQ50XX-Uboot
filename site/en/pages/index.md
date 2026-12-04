@@ -43,7 +43,7 @@ The model decides which method to use. The model page only lists the one that ap
 
 | Method | Models | Open the case? |
 |---|---|---|
-| [BootBridge web install](/install/bootbridge) | H3C NX30, RT3000, RC3000, RW3000, NX54 (testing) | No |
+| [BootBridge web install](/install/bootbridge) | H3C NX30, RT3000, RC3000, RW3000, NX54 | No |
 | [TTL serial install](/install/ttl) | Other verified models | Yes |
 | [RAM trial](/install/ram-trial) | Untested models, for testers only | Yes, no flash write |
 

@@ -168,7 +168,7 @@ def main():
                      download=g.get("download", "direct" if g.get("url") else "sn"),
                      manualUrl=g.get("manual_url", ""),
                      login=g.get("login", ""), note=g.get("note", ""), ask=g.get("sn_ask", []),
-                     testing=g["id"] == "NX54")
+                     testing=False)
                 for g in guide["models"]]
     meta = dict(schema="bootbridge-web-catalog-v2", web=WEB_VERSION, release=rule_set, engine=2,
                 repo=a.repo_url, label=a.build_label, nx54=a.nx54, nx30Uboot="v0.2.0")

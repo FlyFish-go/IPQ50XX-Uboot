@@ -5,7 +5,7 @@ description: "Install U-Boot without opening the case on the H3C NX30, RT3000, R
 
 # BootBridge web install
 
-For H3C only: the NX30 family (NX30, RT3000, RC3000, RW3000) and the NX54, which is in testing. No need to open the case. Use only a browser and the stock web admin. Takes about 30 minutes.
+For H3C only: the NX30 family (NX30, RT3000, RC3000, RW3000) and NX54. No need to open the case. Use only a browser and the stock web admin. Takes about 30 minutes.
 
 ## How it works
 
@@ -61,7 +61,7 @@ The new BootBridge (rule set BB2-R8) installs **U-Boot v0.2.0 release** directly
 
 Releasing after one or two flashes switches systems. See [Flash firmware and switch systems](/use/firmware#switch-systems). Machines that were installed with pre.5 using an older tool still follow the [old upgrade steps](/use/upgrade#h3c-nx30-family).
 
-The NX54 is under test: H3C no longer provides official firmware R014, so BootBridge step 2 provides a mirror download link and verifies the SHA-256 locally. The stock system does not need upgrading first. It installs the U-Boot test build nx54-test.1. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
+NX54 notes: H3C no longer provides official firmware R014, so BootBridge step 2 provides a mirror download link and verifies the SHA-256 locally. The stock system does not need upgrading first. It installs nx54-test.1. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
 
 ## Frequently asked questions
 

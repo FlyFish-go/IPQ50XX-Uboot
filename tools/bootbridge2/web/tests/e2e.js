@@ -45,7 +45,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
       await ctx.close();
       continue;
     }
-    if (model === 'NX54') ok('NX54: experimental badge', (await page.locator('[data-model="NX54"]').textContent()).includes('测试中'));
+    if (model === 'NX54') ok('NX54: no testing badge', !(await page.locator('[data-model="NX54"]').textContent()).includes('测试中'));
     await page.click('[data-model="' + model + '"]');
     await page.click('[data-act="next"]');
     if (model === 'NX54') ok('NX54: official firmware via external link (R014 no longer on H3C)',

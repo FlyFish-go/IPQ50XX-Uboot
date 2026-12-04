@@ -9,7 +9,7 @@ The model decides which method to use. You do not choose. The model page only li
 
 | Method | Models | Open the case? |
 |---|---|---|
-| [BootBridge web install](/install/bootbridge) | H3C NX30, RT3000, RC3000, RW3000, NX54 (testing) | No |
+| [BootBridge web install](/install/bootbridge) | H3C NX30, RT3000, RC3000, RW3000, NX54 | No |
 | [TTL serial install](/install/ttl) | Other verified models | Yes |
 | [RAM trial](/install/ram-trial) | Untested models, for testers only | Yes, and no flash write |
 | [In-system install (Telnet / SSH)](/install/shell) | Being researched, not open for any model yet | No |
