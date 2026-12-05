@@ -53,8 +53,13 @@ def _u32(value: int) -> bytes:
 
 
 def _parse_stripped_elf(data: bytes, load_address: int = LOAD_ADDRESS,
-                        sdram_end: int = SDRAM_END,
-                        max_payload: int = PARTITION_SIZE - LOAD_OFFSET) -> tuple[bytes, int]:
+                        sdram_end: int | None = None,
+                        max_payload: int | None = None) -> tuple[bytes, int]:
+    # Read the module limits at call time so callers (and tests) see SDRAM_END changes.
+    if sdram_end is None:
+        sdram_end = SDRAM_END
+    if max_payload is None:
+        max_payload = PARTITION_SIZE - LOAD_OFFSET
     if len(data) < ELF32_HEADER_SIZE:
         raise PackError("ELF is shorter than its ELF32 header")
     fields = ELF_HEADER.unpack_from(data)
