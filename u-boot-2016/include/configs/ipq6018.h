@@ -140,7 +140,12 @@ extern loff_t board_env_size;
 #define CONFIG_ENV_SIZE			CONFIG_ENV_SIZE_MAX
 #define CONFIG_ENV_RANGE		board_env_range
 #define CONFIG_ENV_SIZE_MAX		(256 << 10) /* 256 KB */
+#ifdef CONFIG_FAILSAFE_MIBIB_PRESETS
+/* The rescue page builds a whole 1 MiB MIBIB preset in one buffer. */
+#define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE_MAX + (4096 << 10))
+#else
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE_MAX + (1024 << 10))
+#endif
 
 #define CONFIG_ENV_IS_IN_NAND		1
 
