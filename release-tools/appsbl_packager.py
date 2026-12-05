@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build the normalized Qualcomm MBN-v3 APPSBL container from a stripped ELF.
+"""Build a Qualcomm APPSBL container from a stripped ARM ELF.
 
-The byte layout in this module is independently implemented from the public
-GPL rt3 metadata-core contract. It does not call Qualcomm's proprietary
-elftombn/mbn_tools utilities. The command writes an MBN and an optional
-0xff-padded 0x140000-byte APPSBL partition image.
+The v3 layout follows the public GPL rt3 metadata-core contract. The IPQ6018
+v6 layout follows the published ZN M2 APPSBL binary from release 3011049.
 """
 
 from __future__ import annotations
@@ -35,6 +33,11 @@ HASH_SIZE = 0xA8
 LOAD_OFFSET = 0x3000
 PARTITION_SIZE = 0x140000
 HASH_WORDS = struct.Struct("<10I")
+IPQ6018_LOAD_ADDRESS = 0x4A400000
+IPQ6018_SDRAM_END = 0x4A500000
+IPQ6018_LOAD_OFFSET = 0x2080
+IPQ6018_PARTITION_SIZE = 0x180000
+V6_HASH_WORDS = struct.Struct("<12I")
 
 
 class PackError(ValueError):
@@ -49,7 +52,9 @@ def _u32(value: int) -> bytes:
     return struct.pack("<I", value)
 
 
-def _parse_stripped_elf(data: bytes) -> tuple[bytes, int]:
+def _parse_stripped_elf(data: bytes, load_address: int = LOAD_ADDRESS,
+                        sdram_end: int = SDRAM_END,
+                        max_payload: int = PARTITION_SIZE - LOAD_OFFSET) -> tuple[bytes, int]:
     if len(data) < ELF32_HEADER_SIZE:
         raise PackError("ELF is shorter than its ELF32 header")
     fields = ELF_HEADER.unpack_from(data)
@@ -58,8 +63,8 @@ def _parse_stripped_elf(data: bytes) -> tuple[bytes, int]:
         raise PackError("expected little-endian ELF32, current ELF version")
     if e_type not in (ET_EXEC, ET_DYN) or machine != EM_ARM or version != 1:
         raise PackError("expected ARM ELF32 ET_EXEC or ET_DYN")
-    if entry != LOAD_ADDRESS:
-        raise PackError(f"entry point 0x{entry:08x} is not 0x{LOAD_ADDRESS:08x}")
+    if entry != load_address:
+        raise PackError(f"entry point 0x{entry:08x} is not 0x{load_address:08x}")
     if ehsize != ELF32_HEADER_SIZE or phoff != ELF32_HEADER_SIZE or phentsize != ELF32_PHDR_SIZE:
         raise PackError("unsupported ELF header/program-header geometry")
     if phnum != 2:
@@ -78,7 +83,7 @@ def _parse_stripped_elf(data: bytes) -> tuple[bytes, int]:
     if len(load_rows) != 1 or len(stack_rows) != 1:
         raise PackError("expected exactly one LOAD and one GNU_STACK program header")
     p_type, p_offset, vaddr, paddr, filesz, memsz, p_flags, p_align = load_rows[0]
-    if vaddr != LOAD_ADDRESS or paddr != LOAD_ADDRESS or not filesz or filesz != memsz or p_flags != 7:
+    if vaddr != load_address or paddr != load_address or not filesz or filesz != memsz or p_flags != 7:
         raise PackError("LOAD segment must be nonempty, identity-mapped, fully file-backed, and RWX")
     if p_offset < ph_end or p_offset > len(data) or filesz > len(data) - p_offset:
         raise PackError("LOAD segment is out of bounds or overlaps ELF headers")
@@ -87,15 +92,22 @@ def _parse_stripped_elf(data: bytes) -> tuple[bytes, int]:
     stack = stack_rows[0]
     if stack != (PT_GNU_STACK, 0, 0, 0, 0, 0, 7, 0x10):
         raise PackError("GNU_STACK row differs from supported empty executable-stack record")
-    if LOAD_ADDRESS + filesz > SDRAM_END:
+    if load_address + filesz > sdram_end:
         raise PackError("LOAD segment exceeds the audited APPSBL SDRAM window")
-    if filesz > PARTITION_SIZE - LOAD_OFFSET:
+    if filesz > max_payload:
         raise PackError("LOAD segment cannot fit without truncation in APPSBL partition")
     return data[p_offset:p_offset + filesz], entry
 
 
-def package_elf(data: bytes) -> bytes:
+def package_elf(data: bytes, mbn_version: int = 3) -> bytes:
     """Return normalized MBN bytes, preserving the ELF LOAD payload verbatim."""
+    if mbn_version == 6:
+        load, entry = _parse_stripped_elf(data, IPQ6018_LOAD_ADDRESS,
+                                         IPQ6018_SDRAM_END - 0x1000,
+                                         IPQ6018_PARTITION_SIZE - IPQ6018_LOAD_OFFSET)
+        return _package_ipq6018_load(data[:ELF32_HEADER_SIZE], load, entry)
+    if mbn_version != 3:
+        raise PackError(f"unsupported MBN version {mbn_version}")
     load, entry = _parse_stripped_elf(data)
     return _package_load(data[:ELF32_HEADER_SIZE], load, entry)
 
@@ -169,6 +181,38 @@ def padded_partition(mbn: bytes) -> bytes:
     return mbn + b"\xff" * (PARTITION_SIZE - len(mbn))
 
 
+def _package_ipq6018_load(header: bytes, load: bytes, entry: int) -> bytes:
+    digest_size = hashlib.sha384().digest_size
+    hash_bytes = 4 * digest_size
+    hash_size = V6_HASH_WORDS.size + hash_bytes
+    hash_address = (entry + len(load) + 0xFFF) & ~0xFFF
+    header_size = ELF32_HEADER_SIZE + 4 * ELF32_PHDR_SIZE
+    out = bytearray(IPQ6018_LOAD_OFFSET + len(load))
+    out[:ELF32_HEADER_SIZE] = header
+    struct.pack_into("<I", out, 28, ELF32_HEADER_SIZE)
+    struct.pack_into("<I", out, 32, 0)
+    struct.pack_into("<HHHHHH", out, 40, ELF32_HEADER_SIZE, ELF32_PHDR_SIZE, 4, 40, 0, 0)
+    phdrs = (
+        (0, 0, 0, 0, header_size, 0, 0x07000000, 0),
+        (0, HASH_OFFSET, hash_address, hash_address, hash_size, 0x1000, 0x02200000, 0x1000),
+        (PT_LOAD, IPQ6018_LOAD_OFFSET, entry, entry, len(load), len(load), 7, 0x20),
+        (PT_GNU_STACK, 0x2000, 0, 0, 0, 0, 7, 0x10),
+    )
+    for i, row in enumerate(phdrs):
+        ELF_PHDR.pack_into(out, ELF32_HEADER_SIZE + i * ELF32_PHDR_SIZE, *row)
+
+    # The unsigned APPSBL has no signing metadata. Hash the ELF headers and
+    # the sole LOAD segment. The hash and empty GNU_STACK entries stay zero.
+    V6_HASH_WORDS.pack_into(out, HASH_OFFSET, 21, 6, 0, 0, hash_bytes, hash_bytes,
+                           0, 0, 0, 0, 0, 0)
+    digest_offset = HASH_OFFSET + V6_HASH_WORDS.size
+    out[digest_offset:digest_offset + digest_size] = hashlib.sha384(out[:header_size]).digest()
+    digest_offset += 2 * digest_size
+    out[digest_offset:digest_offset + digest_size] = hashlib.sha384(load).digest()
+    out[IPQ6018_LOAD_OFFSET:] = load
+    return bytes(out)
+
+
 def _preflight_paths(input_path: pathlib.Path, outputs: list[pathlib.Path]) -> None:
     try:
         input_stat = input_path.lstat()
@@ -219,16 +263,19 @@ def _remove_if_same_inode(path: pathlib.Path, device: int, inode: int) -> None:
 
 
 def write_outputs(input_path: pathlib.Path, output_mbn: pathlib.Path,
-                  output_partition: pathlib.Path | None = None) -> tuple[bytes, bytes | None]:
+                  output_partition: pathlib.Path | None = None, *,
+                  mbn_version: int = 3) -> tuple[bytes, bytes | None]:
     """Validate paths, package fully in memory, then create outputs exclusively.
 
     If creating/writing a later output fails, only files created by this call
     are removed. Existing files and symlink targets are never opened for write.
     """
+    if output_partition is not None and mbn_version != 3:
+        raise PackError("partition padding is supported only for MBN v3")
     outputs = [output_mbn] + ([output_partition] if output_partition else [])
     _preflight_paths(input_path, outputs)
     elf = input_path.read_bytes()
-    mbn = package_elf(elf)
+    mbn = package_elf(elf, mbn_version)
     partition = padded_partition(mbn) if output_partition else None
     created: list[tuple[pathlib.Path, int, int]] = []
     try:

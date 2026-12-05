@@ -105,11 +105,16 @@ defconfig)
   grep -q '^CONFIG_BOARD_UNTESTED=y' "$out/$name/.config" && sfx=-untested
   mkdir -p "$out/dist"
   "${CROSS_COMPILE}strip" "$out/$name/u-boot" -o "$out/$name/u-boot.strip.elf"
-  python3 -I - "$src/release-tools" "$out/$name/u-boot.strip.elf" "$out/dist/$name$sfx.mbn" <<'PYEOF'
+  mbn_version=3
+  if grep -q '^CONFIG_ARCH_IPQ6018=y' "$out/$name/.config"; then
+    mbn_version=6
+  fi
+  python3 -I - "$src/release-tools" "$out/$name/u-boot.strip.elf" "$out/dist/$name$sfx.mbn" "$mbn_version" <<'PYEOF'
 import pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import appsbl_packager
-appsbl_packager.write_outputs(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))
+appsbl_packager.write_outputs(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]),
+                             mbn_version=int(sys.argv[4]))
 PYEOF
 
   # RAM trial image for the stock U-Boot (bootm). Not for H3C, which has its own
@@ -119,6 +124,7 @@ PYEOF
     cp -- "$out/$name/.config" "$out/$name-ram/.config"   # same label as the flash build
     echo CONFIG_RAM_TRIAL_BUILD=y >> "$out/$name-ram/.config"
     make "${args[@]}" -C "$src/u-boot-2016" O="$out/$name-ram" olddefconfig
+    grep -q '^CONFIG_RAM_TRIAL_BUILD=y' "$out/$name-ram/.config"
     make "${args[@]}" -C "$src/u-boot-2016" O="$out/$name-ram" -j1
     python3 -I "$src/release-tools/mkramuimg.py" "$out/$name-ram/u-boot" "$out/dist/$name$sfx-ram.uimg"
     check_paths "$out/dist/$name$sfx-ram.uimg"

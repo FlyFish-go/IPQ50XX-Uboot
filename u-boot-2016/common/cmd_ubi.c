@@ -483,7 +483,7 @@ static int ubi_dev_scan(struct mtd_info *info, char *ubidev,
 
 int ubi_part(char *part_name, const char *vid_header_offset)
 {
-#ifdef CONFIG_H3C_UBI_ATTACH_READONLY
+#if defined(CONFIG_H3C_UBI_ATTACH_READONLY) || (defined(CONFIG_RAM_TRIAL_BUILD) && defined(CONFIG_IPQ_BOOTCONFIG_NAND_RESCUE))
 	/* Diagnostic CLI/boot attachment must not schedule UBI writes. */
 	if (!ubi_readonly_requested) {
 		ubi_release_current();

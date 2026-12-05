@@ -78,6 +78,7 @@ jobs:
         run: |
           python3 -I release-tools/test_dtbtools.py
           python3 -I release-tools/test_mkramuimg.py
+          python3 -I release-tools/test_reference_match.py
           python3 -I tools/bootbridge2/pack/test_make_rules.py
       - name: U-Boot host tests
         run: u-boot-2016/test/run_hosttests.sh
@@ -107,6 +108,7 @@ jobs:
           - { kind: defconfig, name: ipq5018_cmcc_rax3000q }
           - { kind: defconfig, name: ipq5018_cmcc_pz_l8 }
           - { kind: defconfig, name: ipq5018_ruijie_rg_ma3063_v3 }
+          - { kind: defconfig, name: ipq6018_zn_m2 }
     name: ${{ matrix.kind }} ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

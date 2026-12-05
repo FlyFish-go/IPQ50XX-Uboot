@@ -96,10 +96,12 @@ static int rt3_parse_hex_u32(const char *text, u32 *value)
 	*value = parsed;
 	return 0;
 }
+#endif
 
+#if defined(CONFIG_H3C_FLASHRW_NAMED_NAND) || defined(CONFIG_IPQ_BOOTCONFIG_NAND_RESCUE)
 /*
  * Write one exact SMEM-named NAND0 partition using the normal ECC MTD API.
- * The write window is synchronous and is closed on every path after opening.
+ * On boards with a write window, close it on every path after opening.
  */
 static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 		const char *name, u64 offset, u64 size,
@@ -112,7 +114,13 @@ static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 	size_t retlen, valid, buffer_size;
 	uintptr_t ram_start = CONFIG_SYS_SDRAM_BASE, ram_end;
 	uintptr_t buffer_addr, buffer_end, source_end = 0;
-	int ret = -EINVAL, opened = 0;
+	int ret = -EINVAL;
+#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
+	int opened = 0;
+#else
+	if (mtd && !(mtd->flags & MTD_WRITEABLE))
+		return -EROFS;
+#endif
 
 	if (!mtd || !name || !*name || !size || !mtd->erasesize ||
 	    !mtd->writesize || offset > mtd->size ||
@@ -166,10 +174,12 @@ static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 	expected = buffers;
 	actual = buffers + mtd->writesize;
 
+#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
 	ret = rt3_named_nand_write_window_open(mtd, name, offset, size);
 	if (ret)
 		goto out;
 	opened = 1;
+#endif
 
 	for (pos = offset; pos < offset + size; pos += mtd->erasesize) {
 		memset(&erase, 0, sizeof(erase));
@@ -240,8 +250,10 @@ static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 	       (unsigned long long)size);
 
 out:
+#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
 	if (opened)
 		rt3_fw_write_window_close();
+#endif
 	free(buffers);
 	return ret;
 }
@@ -510,6 +522,18 @@ char * const argv[])
 			goto exit;
 		}
 
+#ifdef CONFIG_IPQ_BOOTCONFIG_NAND_RESCUE
+		/* Keep the boot table at its physical offsets. Do not guess
+		 * where SBL would find a copy shifted past a bad block. */
+		if (!strcmp(part_name, "0:MIBIB")) {
+			ret = rt3_named_nand_write_partition(
+				&nand_info[CONFIG_NAND_FLASH_INFO_IDX], part_name,
+				(u64)start_block * sfi->flash_block_size,
+				(u64)size_block * sfi->flash_block_size,
+				load_addr, file_size, flash_cmd);
+			goto exit;
+		}
+#endif
 #ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
 		if (named_nand_path && (!sfi->flash_block_size ||
 		    start_block > 0xffffffffU / sfi->flash_block_size ||

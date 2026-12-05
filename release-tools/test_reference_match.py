@@ -27,17 +27,35 @@ EXPECTED = {
 }
 
 
-def synthetic_elf(load: bytes = b"portable-test-load") -> bytes:
+def synthetic_elf(load: bytes = b"portable-test-load", addr: int = 0x4A920000) -> bytes:
     ident = b"\x7fELF\x01\x01\x01" + b"\x00" * 9
-    header = struct.pack("<16sHHIIIIIHHHHHH", ident, 3, 40, 1, 0x4A920000,
+    header = struct.pack("<16sHHIIIIIHHHHHH", ident, 3, 40, 1, addr,
                          52, 0, 0, 52, 32, 2, 0, 0, 0)
-    phdrs = struct.pack("<IIIIIIII", 1, 0x80, 0x4A920000, 0x4A920000,
+    phdrs = struct.pack("<IIIIIIII", 1, 0x80, addr, addr,
                         len(load), len(load), 7, 32)
     phdrs += struct.pack("<IIIIIIII", 0x6474E551, 0, 0, 0, 0, 0, 7, 0x10)
     return header + phdrs + b"\0" * (0x80 - len(header) - len(phdrs)) + load
 
 
 class PackagerRegression(unittest.TestCase):
+    def test_ipq6018_v6_program_headers_and_sha384(self):
+        load = b"IPQ6018 APPSBL payload"
+        source = synthetic_elf(load, 0x4A400000)
+        mbn = package_elf(source, 6)
+        self.assertEqual(struct.unpack_from("<8I", mbn, 84),
+                         (0, 0x1000, 0x4A401000, 0x4A401000, 0xF0, 0x1000, 0x02200000, 0x1000))
+        self.assertEqual(struct.unpack_from("<8I", mbn, 116),
+                         (1, 0x2080, 0x4A400000, 0x4A400000, len(load), len(load), 7, 0x20))
+        self.assertEqual(struct.unpack_from("<12I", mbn, 0x1000),
+                         (21, 6, 0, 0, 192, 192, 0, 0, 0, 0, 0, 0))
+        self.assertEqual(mbn[0x1030:0x10F0], hashlib.sha384(mbn[:0xB4]).digest() + bytes(48)
+                         + hashlib.sha384(load).digest() + bytes(48))
+        self.assertEqual(mbn[0x2080:], load)
+        with self.assertRaises(PackError):
+            package_elf(source)
+        with self.assertRaises(PackError):
+            package_elf(synthetic_elf(load, 0x49A20000), 6)
+
     @unittest.skipUnless(REFERENCE_ROOT, "set APPSBL_REFERENCE_ROOT to the local payload evidence root")
     def test_all_four_outputs_match_canonical_bytes(self):
         payloads = pathlib.Path(REFERENCE_ROOT)

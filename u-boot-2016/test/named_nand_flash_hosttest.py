@@ -6,9 +6,9 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 source = (root / "common/cmd_flashrw.c").read_text()
-start = source.index("static int rt3_parse_hex_u32")
+start = source.index("#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND\nstatic int rt3_parse_hex_u32")
 end = source.index("\n#endif\n\nstatic int write_to_flash", start)
-production = source[start:end]
+production = source[start:end] + "\n#endif\n"
 write_start = source.index("static int write_to_flash(")
 erase_start = source.index("static int fl_erase(", write_start)
 erase_end = source.index("\n#ifdef IPQ_UBI_VOL_WRITE_SUPPORT", erase_start)
@@ -249,9 +249,42 @@ int main(void) {
  puts("production named NAND writer and do_flash entry host test: PASS"); return 0;
 }
 """
+main_mibib = r"""
+int main(void) {
+ char addr[32];
+ char *argv[] = {"flash", "0:MIBIB", addr, "123"};
+ setup_command(SMEM_BOOT_NAND_FLASH);
+ snprintf(addr, sizeof(addr), "%lx", (ulong)(uintptr_t)input);
+ memset(input, 0xa5, 0x123);
+ memset(flash, 0, sizeof(flash));
+ C(do_flash(NULL,0,4,argv)==-EROFS && !erase_calls);
+ nand_info[0].flags |= MTD_WRITEABLE;
+ bad_at=0x2000;
+ C(do_flash(NULL,0,4,argv)==-EIO && !erase_calls);
+ bad_at=-1;
+ smem_start=0x100001; /* Would wrap to 0x1000 with 32-bit arithmetic. */
+ C(do_flash(NULL,0,4,argv)==-EINVAL && !erase_calls);
+ smem_start=1;
+ erase_error_at=0x2000;
+ C(do_flash(NULL,0,4,argv)==-EIO && !write_calls);
+ erase_error_at=-1;
+ C(do_flash(NULL,0,4,argv)==CMD_RET_SUCCESS);
+ C(!memcmp(flash+0x1000,input,0x123) && flash[0x1123]==0xff);
+ C(flash[0xfff]==0 && flash[0x3000]==0);
+ C(!open_calls && !close_calls && !legacy_run_calls);
+ tamper_at=0x1000;
+ C(do_flash(NULL,0,4,argv)==-EIO);
+ argv[1]="0:ART";
+ C(do_flash(NULL,0,4,argv)==CMD_RET_SUCCESS && legacy_run_calls==1);
+ puts("bounded MIBIB writer and do_flash entry host test: PASS"); return 0;
+}
+"""
 with tempfile.TemporaryDirectory(prefix="named-nand-") as tmp:
     cfile = Path(tmp) / "test.c"
     binary = Path(tmp) / "test"
-    cfile.write_text(fixture + production + legacy_helpers + command_fixture + do_flash + main)
-    subprocess.run(["gcc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-Wno-sign-compare", "-Wno-unused-parameter", "-no-pie", str(cfile), "-o", str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
+    mibib_fixture = fixture.replace("#define CONFIG_H3C_FLASHRW_NAMED_NAND 1",
+                                    "#define CONFIG_IPQ_BOOTCONFIG_NAND_RESCUE 1")
+    for config, cases in ((fixture, main), (mibib_fixture, main_mibib)):
+        cfile.write_text(config + production + legacy_helpers + command_fixture + do_flash + cases)
+        subprocess.run(["gcc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-Wno-sign-compare", "-Wno-unused-parameter", "-no-pie", str(cfile), "-o", str(binary)], check=True)
+        subprocess.run([str(binary)], check=True)

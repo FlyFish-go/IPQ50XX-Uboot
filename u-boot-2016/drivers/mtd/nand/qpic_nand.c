@@ -5597,7 +5597,10 @@ qpic_nand_mtd_params(struct mtd_info *mtd)
 	struct nand_chip *chip = MTD_NAND_CHIP(mtd);
 	mtd->type = MTD_NANDFLASH;
 	mtd->flags = MTD_CAP_NANDFLASH;
-#ifdef CONFIG_H3C_IPQ5018_COMMON
+#if defined(CONFIG_RAM_TRIAL_BUILD) && defined(CONFIG_IPQ_BOOTCONFIG_NAND_RESCUE)
+	/* Keep NAND erase, program and markbad out of the RAM trial. */
+	mtd->flags &= ~MTD_WRITEABLE;
+#elif defined(CONFIG_H3C_IPQ5018_COMMON)
 	/* Make UBI attach read-only; QPIC write/erase guards remain the backstop. */
 	mtd->flags &= ~MTD_WRITEABLE;
 #endif

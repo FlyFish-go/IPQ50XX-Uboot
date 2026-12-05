@@ -119,7 +119,15 @@ config TARGET_IPQ6018_XIAOMI_AX1800
 config TARGET_IPQ6018_ZN_M2
     bool "ZN M2 board support"
 	default n
+    select BOARD_UNTESTED
+    select IPQ_BOOTCONFIG_NAND_RESCUE
     help
       Enable support for ZN M2 board
+
+config IPQ_BOOTCONFIG_NAND_RESCUE
+    bool
+    help
+      Enable the generic BOOTCONFIG boot-once action, the bounded MIBIB
+      writer and the read-only RAM trial on supported IPQ6018 NAND boards.
 
 endif # ARCH_IPQ6018

@@ -58,24 +58,6 @@ config BOARD_TYPES
 config LIST_OF_CONFIG_NAMES_SUPPORT
 	bool "List of config names support"
 
-config BOARD_UNTESTED
-	bool
-	help
-	  Selected by every target that was built from public sources only
-	  and has not been verified on hardware. Such a build prints an
-	  UNTESTED BOARD line in its banner, reports "untested" in /sysinfo
-	  and gets "-untested" in its release artifact names. Drop the
-	  select in the commit that records the first hardware verification.
-
-config RAM_TRIAL_BUILD
-	bool "Link for a RAM trial run under the stock U-Boot"
-	depends on !H3C_IPQ5018_COMMON
-	help
-	  Link at 0x49A20000 instead of 0x4A920000 so the image can be wrapped
-	  by release-tools/mkramuimg.py and started with bootm from the stock
-	  U-Boot without touching flash. Set only by ci-build.sh; never ship
-	  this build to flash.
-
 config LIST_FUSE
 	bool "Enable fuse list command"
 	default n
@@ -548,15 +530,6 @@ config SLOT_BACKEND_XIAOMI
       choose rootfs or rootfs_1 from flag_* variables in the environment,
       which Linux updates with nvram. Boot the slot those flags select
       and record it the way the stock bootmiwifi command does.
-
-config SLOT_BOOT_ONCE
-    bool
-    default y if !SLOT_BACKEND_SINGLE && !SLOT_BACKEND_XIAOMI && !H3C_IPQ5018_COMMON && !RAM_TRIAL_BUILD
-    help
-      Rescue page "boot" button on BOOTCONFIG dual-slot boards: point
-      BOOTCONFIG at the chosen slot for one boot and put the old default
-      back early in that boot (include/slot_once_core.h). Not in RAM trial
-      builds: after the reset the U-Boot in flash would never put it back.
 
 config ENV_SIZE_64K
     bool
