@@ -5,7 +5,7 @@
 #include <malloc.h>
 #include <mibib_presets.h>
 #include <nand.h>
-#ifdef CONFIG_FAILSAFE_MIBIB_PRESETS
+#if defined(CONFIG_FAILSAFE_MIBIB_PRESETS) && !defined(CONFIG_TARGET_IPQ6018_ZN_M2)
 #include <qpic_nand_model.h>
 #endif
 
@@ -18,7 +18,15 @@ bool mibib_guard_reboot_required(void)
 
 static bool nand_matches(void)
 {
-#ifdef CONFIG_FAILSAFE_MIBIB_PRESETS
+#ifdef CONFIG_TARGET_IPQ6018_ZN_M2
+	nand_info_t *nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
+
+	/* The QPIC serial model lookup does not describe parallel NAND. */
+	return smem_get_board_platform_type() == 0x08030200 &&
+		qca_smem_flash_info.flash_type == SMEM_BOOT_NAND_FLASH &&
+		nand->size == 0x08000000 && nand->oobsize == 64 &&
+		nand->ecc_strength == 4;
+#elif defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
 	struct qpic_nand_model_info model;
 	nand_info_t *nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
 
@@ -62,6 +70,10 @@ const char *mibib_guard_preflight(const void *data, unsigned long size)
 				    nand->size / RT3_MIBIB_BLOCK) ||
 	    getpart_offset_size("0:MIBIB", &base, &extent) || size != extent)
 		return "mibib_invalid_preset";
+#ifdef CONFIG_TARGET_IPQ6018_ZN_M2
+	if (base != 0x180000 || extent != mibib_preset_size(MIBIB_PROFILE_ZN_M2))
+		return "mibib_wrong_board_or_layout";
+#endif
 	if (single_rootfs(data) && (smem_part_exists("rootfs_1") ||
 	    IS_ENABLED(CONFIG_FAILSAFE_MIBIB_PRESETS)) &&
 	    (!bootconfig_copies_identical() || get_bootconfig_readonly("rootfs") != 0))

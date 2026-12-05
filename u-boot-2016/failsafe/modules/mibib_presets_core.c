@@ -113,27 +113,40 @@ static const struct mibib_preset_part rax3000q_dual[] = {
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_ZN_M2
+#define ZN_M2_BOOT_PARTITIONS \
+	{ "0:SBL1",        0,  12,  0x300, 0x300 }, \
+	{ "0:MIBIB",      12,   8,  0x200, 0x200 }, \
+	{ "0:BOOTCONFIG", 20,   4,  0x100, 0x100 }, \
+	{ "0:BOOTCONFIG1",24,   4,  0x100, 0x100 }, \
+	{ "0:QSEE",       28,  28,  0x700, 0x700 }, \
+	{ "0:QSEE_1",     56,  28,  0x700, 0x700 }, \
+	{ "0:DEVCFG",     84,   4,  0x100, 0x100 }, \
+	{ "0:DEVCFG_1",   88,   4,  0x100, 0x100 }, \
+	{ "0:RPM",        92,   4,  0x100, 0x100 }, \
+	{ "0:RPM_1",      96,   4,  0x100, 0x100 }, \
+	{ "0:CDT",       100,   4,  0x100, 0x100 }, \
+	{ "0:CDT_1",     104,   4,  0x100, 0x100 }, \
+	{ "0:APPSBLENV", 108,   4,  0x100, 0x100 }, \
+	{ "0:APPSBL",    112,  12,  0x300, 0x300 }, \
+	{ "0:APPSBL_1",  124,  12,  0x300, 0x300 }, \
+	{ "0:ART",       136,   4,  0x100, 0x100 }
+
+#define ZN_M2_TAIL \
+	{ "0:ETHPHYFW",  912,   4,  0x100, 0x100 }, \
+	{ "0:CTCCFW",    916,  82, 0x2800, 0x100 }
+
 static const struct mibib_preset_part zn_m2_dual[] = {
-	{ "0:SBL1",        0,  12,  0x300, 0x300 },
-	{ "0:MIBIB",      12,   8,  0x200, 0x200 },
-	{ "0:BOOTCONFIG", 20,   4,  0x100, 0x100 },
-	{ "0:BOOTCONFIG1",24,   4,  0x100, 0x100 },
-	{ "0:QSEE",       28,  28,  0x700, 0x700 },
-	{ "0:QSEE_1",     56,  28,  0x700, 0x700 },
-	{ "0:DEVCFG",     84,   4,  0x100, 0x100 },
-	{ "0:DEVCFG_1",   88,   4,  0x100, 0x100 },
-	{ "0:RPM",        92,   4,  0x100, 0x100 },
-	{ "0:RPM_1",      96,   4,  0x100, 0x100 },
-	{ "0:CDT",       100,   4,  0x100, 0x100 },
-	{ "0:CDT_1",     104,   4,  0x100, 0x100 },
-	{ "0:APPSBLENV", 108,   4,  0x100, 0x100 },
-	{ "0:APPSBL",    112,  12,  0x300, 0x300 },
-	{ "0:APPSBL_1",  124,  12,  0x300, 0x300 },
-	{ "0:ART",       136,   4,  0x100, 0x100 },
+	ZN_M2_BOOT_PARTITIONS,
 	{ "rootfs",      140, 386, 0xbd00, 0x400 },
 	{ "rootfs_1",    526, 386, 0xbd00, 0x400 },
-	{ "0:ETHPHYFW",  912,   4,  0x100, 0x100 },
-	{ "0:CTCCFW",    916,  82, 0x2800, 0x100 },
+	ZN_M2_TAIL,
+};
+
+static const struct mibib_preset_part zn_m2_big[] = {
+	ZN_M2_BOOT_PARTITIONS,
+	/* Merge both slots and keep one 1 MiB rootfs spare allowance. */
+	{ "rootfs",      140, 772, 0x17e00, 0x400 },
+	ZN_M2_TAIL,
 };
 #endif
 
@@ -196,6 +209,8 @@ const struct mibib_preset_part *mibib_preset_parts(unsigned int profile,
 	case MIBIB_PROFILE_ZN_M2:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(zn_m2_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(zn_m2_big);
 		break;
 #endif
 	}

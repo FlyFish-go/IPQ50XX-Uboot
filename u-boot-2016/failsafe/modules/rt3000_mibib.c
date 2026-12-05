@@ -118,7 +118,7 @@ int rt3_mibib_check_sized(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 {
 	rt3_mibib_u32 age[RT3_MIBIB_COPIES], c;
 
-	if (!image || size < RT3_MIBIB_COPIES * RT3_MIBIB_BLOCK ||
+	if (!image || size < RT3_MIBIB_SIZE ||
 	    size % RT3_MIBIB_BLOCK)
 		return -1;
 	for (c = 0; c < RT3_MIBIB_COPIES; c++)
@@ -130,7 +130,7 @@ int rt3_mibib_check_sized(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 	    memcmp(image + RT3_MIBIB_PAGE, image + RT3_MIBIB_BLOCK + RT3_MIBIB_PAGE,
 		   2 * RT3_MIBIB_PAGE) ||
 	    !all_bytes(image + RT3_MIBIB_COPIES * RT3_MIBIB_BLOCK,
-		       RT3_MIBIB_SIZE - RT3_MIBIB_COPIES * RT3_MIBIB_BLOCK, 0xff))
+		       size - RT3_MIBIB_COPIES * RT3_MIBIB_BLOCK, 0xff))
 		return -1;
 	if (ages)
 		for (c = 0; c < RT3_MIBIB_COPIES; c++)

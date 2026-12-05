@@ -29,6 +29,36 @@ static void altered_layout(struct mibib_preset_part *parts, unsigned int count)
 		mibib_build_copy(image + copy * RT3_MIBIB_BLOCK, parts, count, copy);
 }
 
+static void check_zn_m2(void)
+{
+	const struct mibib_preset_part *parts;
+	const rt3_mibib_u8 *live = reference + RT3_MIBIB_PAGE;
+	unsigned int count, i;
+
+	assert(mibib_preset_size(MIBIB_PROFILE_ZN_M2) == MAX_MIBIB_SIZE);
+	assert(!mibib_preset_build(MIBIB_PROFILE_ZN_M2, MIBIB_PRESET_DUAL,
+				   reference, MAX_MIBIB_SIZE));
+	parts = mibib_preset_parts(MIBIB_PROFILE_ZN_M2, MIBIB_PRESET_BIG, &count);
+	assert(parts && count == 19);
+	assert(!strcmp(parts[16].name, "rootfs") && parts[16].start == 140 &&
+	       parts[16].blocks == 772 && parts[16].user_kib == 0x17e00 &&
+	       parts[16].spare_kib == 0x400);
+	assert(!strcmp(parts[17].name, "0:ETHPHYFW") && parts[17].start == 912 &&
+	       parts[17].blocks == 4);
+	assert(!strcmp(parts[18].name, "0:CTCCFW") && parts[18].start == 916 &&
+	       parts[18].blocks == 82);
+	build(MIBIB_PROFILE_ZN_M2, MIBIB_PRESET_BIG);
+	assert(!mibib_nand_check_layout(image, MAX_MIBIB_SIZE, live, NAND_BLOCKS));
+	assert(!mibib_nand_check_layout(reference, MAX_MIBIB_SIZE,
+				       image + RT3_MIBIB_PAGE, NAND_BLOCKS));
+	assert(mibib_nand_check_layout(image, RT3_MIBIB_SIZE, live, NAND_BLOCKS));
+	for (i = RT3_MIBIB_SIZE; i < MAX_MIBIB_SIZE; i += RT3_MIBIB_BLOCK) {
+		image[i] = 0;
+		assert(mibib_nand_check_layout(image, MAX_MIBIB_SIZE, live, NAND_BLOCKS));
+		image[i] = 0xff;
+	}
+}
+
 static void check_guard(void)
 {
 	const struct mibib_preset_part *parts;
@@ -118,6 +148,7 @@ int main(int argc, char **argv)
 	ages[0] = 10;
 	assert(mibib_preset_first_copy(3, ages) == 1);
 	check_guard();
+	check_zn_m2();
 	puts("MIBIB presets and upload guard: OK");
 	return 0;
 }

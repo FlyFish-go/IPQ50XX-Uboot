@@ -634,10 +634,37 @@ static void result_handler(enum httpd_uri_handler_status status,
 
 
 
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+static void generic_firmware_layout_handler(enum httpd_uri_handler_status status,
+					    struct httpd_request *request,
+					    struct httpd_response *response)
+{
+	static const char body[] = "{\"legacy\":true}";
+
+	if (status != HTTP_CB_NEW)
+		return;
+	response->status = HTTP_RESP_STD;
+	response->info.connection_close = 1;
+	if (request->method != HTTP_GET) {
+		response->info.code = 405;
+		response->info.content_length = 0;
+		return;
+	}
+	response->info.code = 200;
+	response->info.content_type = "application/json";
+	response->info.content_length = sizeof(body) - 1;
+	response->data = body;
+	response->size = sizeof(body) - 1;
+}
+#endif
+
 void upgrade_register_uri_handlers(struct httpd_instance *inst)
 {
 	httpd_register_uri_handler(inst, "/upload", &upload_handler, NULL);
 	httpd_register_uri_handler(inst, "/result", &result_handler, NULL);
 	/* Metadata commits are token-gated in the result handler. */
 	httpd_register_uri_handler(inst, "/write", &result_handler, NULL);
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+	httpd_register_uri_handler(inst, "/firmware/layout", generic_firmware_layout_handler, NULL);
+#endif
 }

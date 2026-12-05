@@ -121,6 +121,7 @@ config TARGET_IPQ6018_ZN_M2
 	default n
     select BOARD_UNTESTED
     select IPQ_BOOTCONFIG_NAND_RESCUE
+    select FAILSAFE_MIBIB_PRESETS
     help
       Enable support for ZN M2 board
 

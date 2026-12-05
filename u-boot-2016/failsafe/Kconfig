@@ -25,6 +25,7 @@ config FAILSAFE_MIBIB_PROFILE
     default 4 if TARGET_IPQ5018_HW3000B1
     default 5 if TARGET_IPQ5018_RUIJIE_RG_MA3063
     default 6 if TARGET_IPQ5018_XIAOMI_CR8806
+    default 7 if TARGET_IPQ6018_ZN_M2
     default 8 if TARGET_IPQ5018_CMCC_RAX3000Q
     default 0
     help
@@ -33,10 +34,10 @@ config FAILSAFE_MIBIB_PROFILE
 
 config FAILSAFE_MIBIB_PRESETS
     bool
-    depends on ARCH_IPQ5018 && !H3C_IPQ5018_COMMON
+    depends on (ARCH_IPQ5018 || IPQ_BOOTCONFIG_NAND_RESCUE) && !H3C_IPQ5018_COMMON
     help
-      Check the actual machine and serial NAND ID on the 58 MiB dual-slot
-      target that also supports switching to the extra-large layout.
+      Check the SMEM machine ID and board-specific NAND parameters before
+      writing a MIBIB on targets with a merged rootfs preset.
 
 config FAILSAFE_UBOOT_PRIMARY_ONLY
     bool "Web U-Boot update writes only 0:APPSBL"

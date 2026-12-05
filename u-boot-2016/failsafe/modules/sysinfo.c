@@ -199,7 +199,7 @@ static void sysinfo_handler(enum httpd_uri_handler_status status,
         }
     }
 #endif /* CONFIG_H3C_BOARD */
-#ifdef CONFIG_H3C_RAM_RESCUE
+#if defined(CONFIG_H3C_RAM_RESCUE) || defined(CONFIG_RAM_TRIAL_BUILD)
     APPEND_JSON_TO_BUF("\"ram_rescue\":true,");
 #else
     APPEND_JSON_TO_BUF("\"ram_rescue\":false,");
