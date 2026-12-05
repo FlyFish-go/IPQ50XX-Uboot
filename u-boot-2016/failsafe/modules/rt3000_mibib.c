@@ -113,12 +113,13 @@ int rt3_mibib_block_age(const rt3_mibib_u8 *b, rt3_mibib_u32 size,
 	return 0;
 }
 
-int rt3_mibib_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
+int rt3_mibib_check_sized(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 		    rt3_mibib_u32 ages[RT3_MIBIB_COPIES])
 {
 	rt3_mibib_u32 age[RT3_MIBIB_COPIES], c;
 
-	if (!image || size != RT3_MIBIB_SIZE)
+	if (!image || size < RT3_MIBIB_COPIES * RT3_MIBIB_BLOCK ||
+	    size % RT3_MIBIB_BLOCK)
 		return -1;
 	for (c = 0; c < RT3_MIBIB_COPIES; c++)
 		if (rt3_mibib_block_age(image + c * RT3_MIBIB_BLOCK,
@@ -135,4 +136,203 @@ int rt3_mibib_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 		for (c = 0; c < RT3_MIBIB_COPIES; c++)
 			ages[c] = age[c];
 	return 0;
+}
+
+int rt3_mibib_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
+		   rt3_mibib_u32 ages[RT3_MIBIB_COPIES])
+{
+	return size == RT3_MIBIB_SIZE ? rt3_mibib_check_sized(image, size, ages) : -1;
+}
+
+#include <mibib_presets.h>
+
+static void put_le32(rt3_mibib_u8 *p, rt3_mibib_u32 value)
+{
+	unsigned int i;
+
+	for (i = 0; i < 4; i++)
+		p[i] = value >> (8 * i);
+}
+
+static void write_header(rt3_mibib_u8 *out, rt3_mibib_u32 magic1,
+			 rt3_mibib_u32 magic2, rt3_mibib_u32 version,
+			 rt3_mibib_u32 value)
+{
+	put_le32(out, magic1);
+	put_le32(out + 4, magic2);
+	put_le32(out + 8, version);
+	put_le32(out + 12, value);
+}
+
+static void write_table(rt3_mibib_u8 *out, const struct mibib_preset_part *parts,
+			unsigned int count, int user)
+{
+	unsigned int i;
+
+	write_header(out, user ? USR_MAGIC1 : SYS_MAGIC1,
+		     user ? USR_MAGIC2 : SYS_MAGIC2, TABLE_VERSION, count);
+	memset(out + HDR_BYTES, 0, TABLE_BYTES - HDR_BYTES);
+	for (i = 0; i < count; i++) {
+		rt3_mibib_u8 *entry = out + HDR_BYTES + i * ENTRY_BYTES;
+
+		memcpy(entry, parts[i].name, sizeof(parts[i].name));
+		put_le32(entry + 16, user ? parts[i].user_kib : parts[i].start);
+		put_le32(entry + 20, user ? parts[i].spare_kib : parts[i].blocks);
+		put_le32(entry + 24, user ? 0xff00ffffU : 0x0000ffffU);
+	}
+}
+
+void mibib_build_copy(rt3_mibib_u8 *out, const struct mibib_preset_part *parts,
+		     unsigned int count, rt3_mibib_u32 age)
+{
+	memset(out, 0xff, MIBIB_COPY_BYTES);
+	write_header(out, HDR_MAGIC1, HDR_MAGIC2, TABLE_VERSION, age);
+	write_table(out + RT3_MIBIB_PAGE, parts, count, 0);
+	write_table(out + 2 * RT3_MIBIB_PAGE, parts, count, 1);
+	write_header(out + CRC_SPAN, END_MAGIC1, END_MAGIC2, END_VERSION,
+		     crc32_msb(out, CRC_SPAN));
+}
+
+static const rt3_mibib_u8 *entry_at(const rt3_mibib_u8 *table, unsigned int i)
+{
+	return table + HDR_BYTES + i * ENTRY_BYTES;
+}
+
+static const rt3_mibib_u8 *find_entry(const rt3_mibib_u8 *table, const char *name)
+{
+	unsigned int i;
+
+	for (i = 0; i < le32(table + 12); i++) {
+		const rt3_mibib_u8 *entry = entry_at(table, i);
+
+		if (!strncmp((const char *)entry, name, 16))
+			return entry;
+	}
+	return NULL;
+}
+
+static int is_rootfs(const rt3_mibib_u8 *entry)
+{
+	const char *name = (const char *)entry;
+
+	return !strcmp(name, "rootfs") || !strcmp(name, "rootfs_1");
+}
+
+static int extents_ok(const rt3_mibib_u8 *table, rt3_mibib_u32 limit)
+{
+	unsigned int i, j;
+	rt3_mibib_u32 count = le32(table + 12);
+
+	if (le32(table) != SYS_MAGIC1 || le32(table + 4) != SYS_MAGIC2 ||
+	    le32(table + 8) != TABLE_VERSION || !count || count > TABLE_SLOTS)
+		return 0;
+
+	for (i = 0; i < count; i++) {
+		const rt3_mibib_u8 *entry = entry_at(table, i);
+		rt3_mibib_u32 start = le32(entry + 16), blocks = le32(entry + 20);
+
+		if (!entry[0] || !memchr(entry, 0, 16) ||
+		    !blocks || start >= limit || blocks > limit - start)
+			return 0;
+		for (j = 0; j < i; j++) {
+			const rt3_mibib_u8 *other = entry_at(table, j);
+			rt3_mibib_u32 other_start = le32(other + 16);
+
+			if (!strncmp((const char *)entry, (const char *)other, 16) ||
+			    (start < other_start + le32(other + 20) && other_start < start + blocks))
+				return 0;
+		}
+	}
+	return 1;
+}
+
+int mibib_nand_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
+		    rt3_mibib_u32 nand_blocks)
+{
+	const rt3_mibib_u8 *system, *user;
+	unsigned int i;
+
+	if (rt3_mibib_check_sized(image, size, NULL))
+		return -1;
+	system = image + RT3_MIBIB_PAGE;
+	user = system + RT3_MIBIB_PAGE;
+	if (!extents_ok(system, nand_blocks))
+		return -1;
+	for (i = 0; i < le32(system + 12); i++) {
+		const rt3_mibib_u8 *entry = entry_at(user, i);
+		unsigned long long total = (unsigned long long)le32(entry + 16) + le32(entry + 20);
+		unsigned long long span = (unsigned long long)le32(entry_at(system, i) + 20) *
+					  (RT3_MIBIB_BLOCK / 1024);
+
+		if (!le32(entry + 16) || total > span)
+			return -1;
+	}
+	return 0;
+}
+
+static rt3_mibib_u32 rootfs_base(const rt3_mibib_u8 *table)
+{
+	const rt3_mibib_u8 *primary = find_entry(table, "rootfs");
+	const rt3_mibib_u8 *secondary = find_entry(table, "rootfs_1");
+	rt3_mibib_u32 start;
+
+	if (!primary)
+		return ~(rt3_mibib_u32)0;
+	start = le32(primary + 16);
+	if (secondary && le32(secondary + 16) < start)
+		start = le32(secondary + 16);
+	return start;
+}
+
+int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
+			   const rt3_mibib_u8 *live, rt3_mibib_u32 nand_blocks)
+{
+	const rt3_mibib_u8 *candidate, *active_rootfs, *active_backup, *mibib;
+	rt3_mibib_u32 start, end = nand_blocks;
+	unsigned int i, fixed = 0;
+
+	if (mibib_nand_check(image, size, nand_blocks) ||
+	    !live || !extents_ok(live, nand_blocks))
+		return -1;
+	candidate = image + RT3_MIBIB_PAGE;
+	active_rootfs = find_entry(live, "rootfs");
+	active_backup = find_entry(live, "rootfs_1");
+	mibib = find_entry(live, "0:MIBIB");
+	start = rootfs_base(live);
+	if (rootfs_base(candidate) != start ||
+	    (active_rootfs && le32(find_entry(candidate, "rootfs") + 16) != start) ||
+	    !mibib || le32(mibib + 20) != size / RT3_MIBIB_BLOCK)
+		return -1;
+
+	for (i = 0; i < le32(live + 12); i++) {
+		const rt3_mibib_u8 *entry = entry_at(live, i);
+		const rt3_mibib_u8 *match;
+
+		if (is_rootfs(entry))
+			continue;
+		match = find_entry(candidate, (const char *)entry);
+		if (!match || memcmp(entry + 16, match + 16, 12))
+			return -1;
+		if (le32(entry + 16) > start && le32(entry + 16) < end)
+			end = le32(entry + 16);
+		fixed++;
+	}
+
+	/* The candidate may only add or remove rootfs_1. Every non-rootfs
+	 * partition, including OEM data after the slots, must still match. */
+	for (i = 0; i < le32(candidate + 12); i++) {
+		const rt3_mibib_u8 *entry = entry_at(candidate, i);
+		rt3_mibib_u32 attr = le32(entry + 24);
+
+		if (!is_rootfs(entry)) {
+			if (!fixed)
+				return -1;
+			fixed--;
+		} else if (!active_rootfs || le32(entry + 16) + le32(entry + 20) > end ||
+			   (attr != le32(active_rootfs + 24) &&
+			    (!active_backup || attr != le32(active_backup + 24)))) {
+			return -1;
+		}
+	}
+	return fixed ? -1 : 0;
 }

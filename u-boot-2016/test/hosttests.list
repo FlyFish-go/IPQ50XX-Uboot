@@ -41,6 +41,7 @@ run  test/mac_rt3000_b_hosttest.py
 run  test/metadata_upload_range_hosttest.py
 skip test/metadata_writer_hosttest.sh needs a private metadata FIXTURE argument
 run  test/mibib_preset_hosttest.sh
+run  test/mibib_presets_hosttest.sh
 run  test/named_nand_flash_hosttest.py
 run  test/network_rt3000_b_hosttest.sh
 run  test/nor_nand_autoecc_format_hosttest.py

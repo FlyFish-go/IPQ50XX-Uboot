@@ -17,6 +17,26 @@ config SLOT_BOOT_ONCE
     help
       Point BOOTCONFIG at the chosen slot for one boot and restore the old
       default early in that boot. The RAM trial cannot restore it after reset.
+config FAILSAFE_MIBIB_PROFILE
+    int
+    default 2 if H3C_LAYOUT_NX54
+    default 1 if H3C_IPQ5018_COMMON
+    default 3 if TARGET_IPQ5018_CMCC_MR3000D_CI
+    default 4 if TARGET_IPQ5018_HW3000B1
+    default 5 if TARGET_IPQ5018_RUIJIE_RG_MA3063
+    default 6 if TARGET_IPQ5018_XIAOMI_CR8806
+    default 8 if TARGET_IPQ5018_CMCC_RAX3000Q
+    default 0
+    help
+      Select a verified factory MIBIB layout for the rescue page.
+      Profile zero provides manual upload only.
+
+config FAILSAFE_MIBIB_PRESETS
+    bool
+    depends on ARCH_IPQ5018 && !H3C_IPQ5018_COMMON
+    help
+      Check the actual machine and serial NAND ID on the 58 MiB dual-slot
+      target that also supports switching to the extra-large layout.
 
 config FAILSAFE_UBOOT_PRIMARY_ONLY
     bool "Web U-Boot update writes only 0:APPSBL"

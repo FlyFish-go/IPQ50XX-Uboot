@@ -19,6 +19,8 @@
 #include <failsafe/failsafe.h>
 #include <ipq_api.h>
 #ifndef CONFIG_H3C_IPQ5018_COMMON
+#include <failsafe/fw_dec.h>
+#include <mibib_presets.h>
 #include <u-boot/md5.h>
 #endif
 #ifdef CONFIG_H3C_IPQ5018_COMMON
@@ -152,6 +154,62 @@ void failsafe_upload_invalidate(void)
 #endif
 }
 
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+static char preset_ticket[65];
+static char preset_reply[384];
+
+static int preset_error(struct httpd_response *response, const char *type)
+{
+	snprintf(preset_reply, sizeof(preset_reply),
+		 "{\"status\":\"fail\",\"info\":{\"type\":\"%s\"}}", type);
+	response->data = preset_reply;
+	response->size = strlen(preset_reply);
+	return RET_FAILURE;
+}
+
+static bool guarded_ptable(upgrade_type_t type, const void *data, ulong size)
+{
+	/* Keep GPT on the existing eMMC path. The classifier reads up to 0x807. */
+	return type == WEBFAILSAFE_UPGRADE_TYPE_PTABLE &&
+		(!data || size < 0x808 || check_fw_type((uintptr_t)data, size) != FW_TYPE_GPT);
+}
+
+static int validate_upload(upgrade_type_t type, const char *filename,
+			   enum rt3_md_target target, const void *data,
+			   ulong size, struct httpd_response *response)
+{
+	const char *error;
+	u8 digest[16];
+	char hex[33];
+	unsigned int i;
+
+	if (mibib_guard_reboot_required())
+		return preset_error(response, "mibib_reboot_required");
+	if (!guarded_ptable(type, data, size))
+		return failsafe_validate_image(type, filename, target, data, size, response);
+
+	error = mibib_guard_preflight(data, size);
+	if (error)
+		return preset_error(response, error);
+
+	md5((u8 *)data, size, digest);
+	for (i = 0; i < sizeof(digest); i++)
+		snprintf(hex + i * 2, sizeof(hex) - i * 2, "%02x", digest[i]);
+	/* Correlate the browser confirmation with this upload and its RAM generation. */
+	snprintf(preset_ticket, sizeof(preset_ticket), "%08x%08x%s%016x",
+		 fs_upload_id, httpd_upload_buffer_gen(), hex, 0);
+	snprintf(preset_reply, sizeof(preset_reply),
+		 "{\"status\":\"success\",\"info\":{\"type\":\"mibib\","
+		 "\"size\":\"%lu\",\"md5\":\"%s\",\"target\":\"0:MIBIB\","
+		 "\"commit_token\":\"%s\"}}", size, hex, preset_ticket);
+	response->data = preset_reply;
+	response->size = strlen(preset_reply);
+	return RET_SUCCESS;
+}
+#else
+#define validate_upload failsafe_validate_image
+#endif
+
 static void upload_handler(enum httpd_uri_handler_status status,
         struct httpd_request *request,
         struct httpd_response *response)
@@ -271,7 +329,7 @@ static void upload_handler(enum httpd_uri_handler_status status,
 		httpd_debug("upload_data = 0x%lx, upload_size = %lu (0x%lx)\n",
 			(ulong)upload_data, (ulong)upload_size, (ulong)upload_size);
 
-		sess->ret = failsafe_validate_image(upgrade_type, form_value->filename,
+		sess->ret = validate_upload(upgrade_type, form_value->filename,
 						metadata_target, upload_data,
 						(ulong)upload_size, response);
 #ifndef CONFIG_H3C_IPQ5018_COMMON
@@ -329,13 +387,39 @@ static int generic_prewrite_check(struct httpd_request *request,
 		response->data = "{\"status\":\"fail\",\"info\":{\"type\":\"upload_interrupted\"}}";
 		return RET_FAILURE;
 	}
-	ret = failsafe_validate_image(upgrade_type, NULL, RT3_MD_TARGET_DEFAULT,
+	ret = validate_upload(upgrade_type, NULL, RT3_MD_TARGET_DEFAULT,
 				      upload_data, (ulong)upload_size, response);
 	if (ret == RET_SUCCESS && !failsafe_upload_unchanged()) {
 		response->data = "{\"status\":\"fail\",\"info\":{\"type\":\"upload_interrupted\"}}";
 		return RET_FAILURE;
 	}
 	return ret;
+}
+#endif
+
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+static void commit_preset(struct httpd_request *request,
+			  struct httpd_response *response, struct result_session *st)
+{
+	struct httpd_form_value *ticket = httpd_request_find_value(request, "commit_token");
+	const char *error;
+
+	st->auto_reboot = false;
+	if (upgrade_type != WEBFAILSAFE_UPGRADE_TYPE_PTABLE ||
+	    strcmp(request->urih->uri, "/write") || request->method != HTTP_POST ||
+	    request->form.count != 2 || !ticket || !ticket->data ||
+	    ticket->size != sizeof(preset_ticket) - 1 ||
+	    memcmp(ticket->data, preset_ticket, ticket->size)) {
+		st->armed_id = ~upload_data_id;
+		st->ret = preset_error(response, "stale_or_mismatched_commit");
+		return;
+	}
+	st->ret = generic_prewrite_check(request, response, st->armed_id);
+	if (st->ret != RET_SUCCESS)
+		return;
+	error = mibib_guard_write(upload_data, upload_size);
+	if (error)
+		st->ret = preset_error(response, error);
 }
 #endif
 
@@ -453,17 +537,25 @@ static void result_handler(enum httpd_uri_handler_status status,
 				}
 #else
 #ifndef CONFIG_H3C_IPQ5018_COMMON
-				st->ret = generic_prewrite_check(request, response, st->armed_id);
-				if (st->ret != RET_SUCCESS)
-					st->auto_reboot = false;
+				if (guarded_ptable(upgrade_type, upload_data, upload_size) ||
+				    !strcmp(request->urih->uri, "/write"))
+					commit_preset(request, response, st);
 				else
 #endif
-				if (upgrade_type == WEBFAILSAFE_UPGRADE_TYPE_INITRAMFS) {
-					st->auto_reboot = true;
-					st->ret = RET_SUCCESS;
-				} else {
-					st->ret=failsafe_write_image(upgrade_type,(ulong)upload_data,
-						(ulong)upload_size,response);
+				{
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+					st->ret = generic_prewrite_check(request, response, st->armed_id);
+					if (st->ret != RET_SUCCESS)
+						st->auto_reboot = false;
+					else
+#endif
+					if (upgrade_type == WEBFAILSAFE_UPGRADE_TYPE_INITRAMFS) {
+						st->auto_reboot = true;
+						st->ret = RET_SUCCESS;
+					} else {
+						st->ret = failsafe_write_image(upgrade_type,
+							(ulong)upload_data, (ulong)upload_size, response);
+					}
 				}
 #endif
 			}
@@ -546,8 +638,6 @@ void upgrade_register_uri_handlers(struct httpd_instance *inst)
 {
 	httpd_register_uri_handler(inst, "/upload", &upload_handler, NULL);
 	httpd_register_uri_handler(inst, "/result", &result_handler, NULL);
-#ifdef CONFIG_H3C_IPQ5018_COMMON
 	/* Metadata commits are token-gated in the result handler. */
 	httpd_register_uri_handler(inst, "/write", &result_handler, NULL);
-#endif
 }

@@ -1404,6 +1404,8 @@ const messageBuilder = (() => {
             }
             return html;
         }
+        if (typeof info?.type === 'string' && info.type.startsWith('mibib_') && t(info.type) !== info.type)
+            return buildErrorTable("error.title", [{ label: "error.title", value: t(info.type) }]);
         switch (info?.type) {
             case "file_too_big":
                 return buildFileTooBigMessage(info);
@@ -1569,107 +1571,6 @@ class UnifiedUploadManager {
 }
 
 // ==============================
-// MIBIB 预设：原厂双系统 / 大分区
-// ==============================
-
-// The OEM table shared by every RT3000-family unit (both copies, ages 0/1,
-// sha256 0b403b917823b515...). Rows: name, offset, size, then the user-table
-// size and spare in KiB. The big layout merges rootfs and rootfs_1 into one
-// 80 MiB rootfs at 0x900000; every other row stays the same. The extra-large
-// layout also takes pdt_data, pdt_data_1, exp and plugin: one 116 MiB rootfs
-// from 0x900000 to 0x7d00000.
-const RT3_MIBIB_ROWS = [
-    ['0:SBL1', 0x0, 0x80000, 0x100, 0x100],
-    ['0:MIBIB', 0x80000, 0x80000, 0x100, 0x100],
-    ['0:BOOTCONFIG', 0x100000, 0x40000, 0x80, 0x80],
-    ['0:BOOTCONFIG1', 0x140000, 0x40000, 0x80, 0x80],
-    ['0:QSEE', 0x180000, 0x100000, 0x200, 0x200],
-    ['0:QSEE_1', 0x280000, 0x100000, 0x200, 0x200],
-    ['0:DEVCFG', 0x380000, 0x40000, 0x80, 0x80],
-    ['0:DEVCFG_1', 0x3c0000, 0x40000, 0x80, 0x80],
-    ['0:CDT', 0x400000, 0x40000, 0x80, 0x80],
-    ['0:CDT_1', 0x440000, 0x40000, 0x80, 0x80],
-    ['0:APPSBLENV', 0x480000, 0x80000, 0x100, 0x100],
-    ['0:APPSBL', 0x500000, 0x140000, 0x400, 0x100],
-    ['0:APPSBL_1', 0x640000, 0x140000, 0x400, 0x100],
-    ['0:ART', 0x780000, 0x100000, 0x200, 0x200],
-    ['0:TRAINING', 0x880000, 0x80000, 0x100, 0x100],
-    ['rootfs', 0x900000, 0x2800000, 0x9f00, 0x100],
-    ['rootfs_1', 0x3100000, 0x2800000, 0x9f00, 0x100],
-    ['pdt_data', 0x5900000, 0x600000, 0x1400, 0x400],
-    ['pdt_data_1', 0x5f00000, 0x600000, 0x1400, 0x400],
-    ['exp', 0x6500000, 0x100000, 0x200, 0x200],
-    ['plugin', 0x6600000, 0x1700000, 0x5800, 0x400]
-];
-
-// NX54: the same boot prefix, then two 45.25 MiB rootfs slots, pdt_data,
-// pdt_data_1 and exp, no plugin (its factory MIBIB, sha256 008d80a5...).
-// The NX54 has no single-rootfs layout, so it only gets the OEM dual table.
-const RT3_MIBIB_ROWS_NX54 = RT3_MIBIB_ROWS.slice(0, 15).concat([
-    ['rootfs', 0x900000, 0x2d40000, 0xb400, 0x100],
-    ['rootfs_1', 0x3640000, 0x2d40000, 0xb400, 0x100],
-    ['pdt_data', 0x6380000, 0x900000, 0x1fc0, 0x400],
-    ['pdt_data_1', 0x6c80000, 0x900000, 0x1fc0, 0x400],
-    ['exp', 0x7580000, 0x100000, 0x200, 0x200]
-]);
-
-const RT3_MIBIB_XL_DROP = ['rootfs_1', 'pdt_data', 'pdt_data_1', 'exp', 'plugin'];
-
-// single: false = OEM dual, true = 80 MiB big partition, 'xl' = 116 MiB.
-// baseRows: the OEM table of the model (RT3_MIBIB_ROWS by default).
-function rt3BuildMibib(single, baseRows) {
-    const BLOCK = 0x20000, PAGE = 0x800;
-    const xl = single === 'xl';
-    const rows = (baseRows || RT3_MIBIB_ROWS)
-        .filter(r => !(single && r[0] === 'rootfs_1') && !(xl && RT3_MIBIB_XL_DROP.includes(r[0])))
-        .map(r => (single && r[0] === 'rootfs') ?
-            (xl ? ['rootfs', 0x900000, 0x7400000, 0x1cf00, 0x100] : ['rootfs', 0x900000, 0x5000000, 0x13f00, 0x100]) : r);
-    const img = new Uint8Array(4 * BLOCK).fill(0xff);
-    const dv = new DataView(img.buffer);
-    const table = (at, magic1, magic2, attr, user) => {
-        dv.setUint32(at, magic1, true);
-        dv.setUint32(at + 4, magic2, true);
-        dv.setUint32(at + 8, 4, true);
-        dv.setUint32(at + 12, rows.length, true);
-        img.fill(0, at + 16, at + 16 + 32 * 28);
-        rows.forEach((r, i) => {
-            const e = at + 16 + i * 28;
-            for (let k = 0; k < r[0].length; k++) img[e + k] = r[0].charCodeAt(k);
-            dv.setUint32(e + 16, user ? r[3] : r[1] / BLOCK, true);
-            dv.setUint32(e + 20, user ? r[4] : r[2] / BLOCK, true);
-            img.set(attr, e + 24);
-        });
-    };
-    for (let copy = 0; copy < 2; copy++) {
-        const b = copy * BLOCK;
-        dv.setUint32(b, 0xfe569fac, true);
-        dv.setUint32(b + 4, 0xcd7f127a, true);
-        dv.setUint32(b + 8, 4, true);
-        dv.setUint32(b + 12, copy, true);
-        table(b + PAGE, 0x55ee73aa, 0xe35ebddb, [0xff, 0xff, 0x00, 0x00], false);
-        table(b + 2 * PAGE, 0xaa7d1b9a, 0x1f7d48bc, [0xff, 0xff, 0x00, 0xff], true);
-        // CRC-32, MSB first, poly 04C11DB7, init 0, over pages 0..2.
-        let crc = 0;
-        for (let i = b; i < b + 3 * PAGE; i++) {
-            crc = (crc ^ (img[i] << 24)) >>> 0;
-            for (let k = 0; k < 8; k++)
-                crc = (crc & 0x80000000 ? (crc << 1) ^ 0x04c11db7 : crc << 1) >>> 0;
-        }
-        const end = b + 3 * PAGE;
-        dv.setUint32(end, 0x9d41bea1, true);
-        dv.setUint32(end + 4, 0xf1ded2ea, true);
-        dv.setUint32(end + 8, 1, true);
-        dv.setUint32(end + 12, crc, true);
-    }
-    return img;
-}
-
-// ==============================
-function rt3IsNx54() {
-    return typeof APP_STATE !== 'undefined' && !!APP_STATE.sysinfo && !!APP_STATE.sysinfo.board &&
-        APP_STATE.sysinfo.board.family === 'NX54';
-}
-
 // 文件上传组件类
 // ==============================
 
@@ -1714,16 +1615,7 @@ class FileUploadComponent {
 
                         <div id="upload-container" class="upload-wrapper">
                             <div class="upload-card">
-                                ${pageName === 'ptable' ? `<div class="card-hint-section">
-                                    <p id="mibibLayoutNow"></p>
-                                    <p>${APP_STATE.lang === 'zh-cn' ? '可直接生成分区表，无需自备文件：' : 'Generate a partition table here instead of choosing a file:'}</p>
-                                    <button type="button" class="button" id="mibibPresetDual">${APP_STATE.lang === 'zh-cn' ? '原厂双系统' : 'OEM dual system'}</button>
-                                    ${rt3IsNx54() ? `                                    <p>${APP_STATE.lang === 'zh-cn' ? 'NX54 只有原厂双系统分区表（两个 45.25 MiB rootfs）。写入后 rootfs 区域里的现有系统可能失效：请先在“闪存备份”中导出 rootfs / rootfs_1。写入分区表后须重启，然后再写入系统。' : 'The NX54 only has the OEM dual table (two 45.25 MiB rootfs slots). Writing it may invalidate the systems in the rootfs area: export rootfs / rootfs_1 from Flash Backup first. Reboot after writing the table, then write a system.'}</p>` : `
-                                    <button type="button" class="button" id="mibibPresetSingle">${APP_STATE.lang === 'zh-cn' ? '大分区（单 rootfs 80 MiB）' : 'Big partition (one 80 MiB rootfs)'}</button>
-                                    <button type="button" class="button" id="mibibPresetSingleXl">${APP_STATE.lang === 'zh-cn' ? '超大分区（单 rootfs 116 MiB）' : 'Extra-large partition (one 116 MiB rootfs)'}</button>
-                                    <p>${APP_STATE.lang === 'zh-cn' ? '超大分区还会占用原厂的 pdt_data、pdt_data_1、exp、plugin 分区（原厂配置和插件）。想回原厂固件，请先在“闪存备份”中导出这四个分区。' : 'The extra-large partition also takes the OEM pdt_data, pdt_data_1, exp and plugin partitions (OEM settings and plugins). To return to OEM firmware later, export these four partitions in Flash Backup first.'}</p>
-                                    <p>${APP_STATE.lang === 'zh-cn' ? '切换后，rootfs 区域里现有的系统都会失效：请先在“闪存备份”中导出 rootfs / rootfs_1。切换到大分区前，默认启动槽必须是物理第1区（0x900000）。大分区只接受第三方系统，原厂固件请切回原厂双系统分区表后再写。写入分区表后须重启，然后再写入系统。' : 'Switching invalidates every system in the rootfs area: export rootfs / rootfs_1 from Flash Backup first. Before switching to the big partition the default boot slot must be physical slot 1 (0x900000). The big partition accepts third-party systems only; restore the OEM dual table to write OEM firmware. Reboot after writing the table, then write a system.'}</p>`}
-                                </div>` : ''}
+                                ${pageName === 'ptable' ? '<div class="card-hint-section" id="mibibPresets" hidden></div>' : ''}
                                 ${pageName === 'uboot' ? `<div class="card-hint-section">
                                     <p id="ubootBuildNow"></p>
                                 </div>` : ''}
@@ -2000,29 +1892,62 @@ class FileUploadComponent {
         }).catch(() => {});
     }
 
-    bindMibibPresets() {
+    async bindMibibPresets() {
+        const controls = this.container.querySelector('#mibibPresets');
         const zh = APP_STATE.lang === 'zh-cn';
-        const now = document.getElementById('mibibLayoutNow');
-        if (now && typeof fetch === 'function') {
-            fetch('/firmware/layout').then(r => r.json()).then(layout => {
-                const names = { dual: zh ? '原厂双系统' : 'OEM dual system', single: zh ? '大分区' : 'big partition' };
-                const root = (layout.partitions || []).find(p => p.name === 'rootfs');
-                const mib = layout.mode === 'single' && root ? (zh ? `（${root.size / 1048576} MiB）` : ` (${root.size / 1048576} MiB)`) : '';
-                now.textContent = (zh ? '当前分区表：' : 'Current table: ') + (names[layout.mode] || layout.mode || '?') + mib;
-            }).catch(() => {});
+        let presets;
+        try {
+            const response = await fetch('/mibib/presets', { cache: 'no-store' });
+            if (!response.ok) return;
+            presets = await response.json();
+        } catch (error) {
+            return;
         }
-        const presets = rt3IsNx54() ? { mibibPresetDual: [false, 'mibib-nx54-oem-dual.bin'] } :
-            { mibibPresetDual: [false, 'mibib-oem-dual.bin'], mibibPresetSingle: [true, 'mibib-big-rootfs.bin'], mibibPresetSingleXl: ['xl', 'mibib-xl-rootfs.bin'] };
-        const baseRows = rt3IsNx54() ? RT3_MIBIB_ROWS_NX54 : RT3_MIBIB_ROWS;
-        Object.keys(presets).forEach(id => {
-            const button = document.getElementById(id);
-            if (!button) return;
-            button.addEventListener('click', () => {
+        if (!Array.isArray(presets) || presets.length === 0 || !controls.isConnected) return;
+        const hint = document.createElement('p');
+        hint.textContent = zh
+            ? '请先备份 MIBIB、两份 BOOTCONFIG 和所有 rootfs。切表后重启进救援页，再按新布局刷系统。进入单槽前须将默认启动槽设为物理第 1 区。恢复原厂固件请先恢复原厂分区表。'
+            : 'Back up MIBIB, both BOOTCONFIG copies and all rootfs partitions. After changing the table, reboot into rescue and flash a system for the new layout. Select physical slot 1 as default before switching to a single slot. Restore the OEM table before flashing OEM firmware.';
+        controls.appendChild(hint);
+        const family = APP_STATE.sysinfo?.board?.family;
+        if (['HW-A', 'HW-B', 'HW-C', 'HW-D'].includes(family) && presets.some(({ id }) => id === 'xl')) {
+            const oem = document.createElement('p');
+            oem.textContent = zh
+                ? '超大分区会覆盖 pdt_data、pdt_data_1、exp、plugin。回原厂前需用备份恢复这些分区。'
+                : 'XL takes over pdt_data, pdt_data_1, exp and plugin. Restore those partitions from backups when returning to OEM firmware.';
+            controls.appendChild(oem);
+        }
+        for (const { id, rootfs_bytes } of presets) {
+            if (!['dual', 'big', 'xl'].includes(id)) continue;
+            const mib = Number(rootfs_bytes) / 1048576;
+            const labels = zh
+                ? { dual: `原厂双系统（2 × ${mib} MiB）`, big: `大分区（单 rootfs ${mib} MiB）`, xl: `超大分区 XL（单 rootfs ${mib} MiB）` }
+                : { dual: `OEM dual system (2 × ${mib} MiB)`, big: `Big partition (one ${mib} MiB rootfs)`, xl: `Extra-large XL (one ${mib} MiB rootfs)` };
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'button';
+            button.textContent = labels[id];
+            button.addEventListener('click', async () => {
                 if (this.isUploading) return;
-                const [single, name] = presets[id];
-                this.handleFileSelect(new File([rt3BuildMibib(single, baseRows)], name, { type: 'application/octet-stream' }));
+                const selection = {};
+                this.mibibSelection = selection;
+                const selected = this.selectedFile;
+                try {
+                    const response = await fetch('/mibib/preset/' + id, { cache: 'no-store' });
+                    if (!response.ok) throw new Error();
+                    const data = await response.blob();
+                    if (controls.isConnected && !this.isUploading &&
+                        this.mibibSelection === selection && this.selectedFile === selected)
+                        this.handleFileSelect(new File([data], 'mibib-' + id + '.bin'));
+                } catch (error) {
+                    if (controls.isConnected && !this.isUploading &&
+                        this.mibibSelection === selection && this.selectedFile === selected)
+                        this.showError('upload', { type: 'mibib_preset_unavailable' });
+                }
             });
-        });
+            controls.appendChild(button);
+        }
+        controls.hidden = false;
     }
 
     /**
@@ -2145,7 +2070,8 @@ class FileUploadComponent {
                 els.uploadSuccessInfo.innerHTML = messageBuilder.buildSuccessMessage(info);
             }
             if (els.updateRebootBtn) {
-                els.updateRebootBtn.style.display = (isMibibPage || isInitramfsPage) ? 'none' : 'inline-block';
+                const guardedPtable = pageName === 'ptable' && this.commitToken;
+                els.updateRebootBtn.style.display = (isMibibPage || isInitramfsPage || guardedPtable) ? 'none' : 'inline-block';
             }
         } else {
             if (info.reboot) {
@@ -2153,7 +2079,8 @@ class FileUploadComponent {
             } else {
                 this.showElementAndHideOthers('resultSuccess');
                 if (els.resultSuccessInfo) {
-                    els.resultSuccessInfo.innerHTML = t('flashing.msg.continue');
+                    if (pageName === 'ptable' && this.commitAttempted) els.resultSuccessInfo.textContent = t('ptable.verified');
+                    else els.resultSuccessInfo.innerHTML = t('flashing.msg.continue');
                 }
             }
         }
@@ -7920,6 +7847,16 @@ const I18N = (() => {
             "cdt.warn.1": t.en.warnChoose("CDT image"),
             "cdt.warn.2": t.en.warnDanger("CDT"),
             "ptable.title": "PTABLE UPDATE",
+            "ptable.verified": "MIBIB was written and verified. Reboot into rescue before flashing a system for the new layout.",
+            "mibib_preset_unavailable": "Could not load the built-in partition table.",
+            "mibib_reboot_required": "Reboot into rescue first to load the new partition table.",
+            "mibib_wrong_board_or_layout": "The NAND geometry, board identity or current layout cannot be verified.",
+            "mibib_invalid_preset": "The MIBIB format, checksums or partition boundaries do not match the current NAND layout.",
+            "mibib_primary_slot_required": "Switching to one rootfs requires two valid, matching BOOTCONFIG copies with physical slot 1 selected.",
+            "mibib_bad_block": "Write stopped because a MIBIB block is bad or could not be checked.",
+            "mibib_no_valid_copy": "Write stopped because no valid MIBIB copy could be preserved.",
+            "mibib_write_unavailable": "MIBIB is unavailable for writing. Check the flash status.",
+            "mibib_write_or_readback_failed": "MIBIB write or verification failed. Keep rescue connected and check the backup and serial log before recovery.",
             "ptable.hint": t.en.updateHint("Partition Table (GPT or MIBIB)"),
             "ptable.warn.1": t.en.warnChoose("PTABLE"),
             "ptable.warn.2": t.en.warnDanger("PTABLE"),
@@ -8301,6 +8238,16 @@ const I18N = (() => {
             "cdt.warn.1": t["zh-cn"].warnChoose("CDT"),
             "cdt.warn.2": t["zh-cn"].warnDanger("CDT "),
             "ptable.title": "分区表更新",
+            "ptable.verified": "MIBIB 写入和回读校验完成。请重启进救援页，再按新分区表刷入系统。",
+            "mibib_preset_unavailable": "读取内置分区表失败。",
+            "mibib_reboot_required": "请先重启进救援页，使新的分区表生效。",
+            "mibib_wrong_board_or_layout": "无法验证闪存几何、机型或当前分区表。",
+            "mibib_invalid_preset": "MIBIB 格式、校验值或分区边界与当前 NAND 布局不符。",
+            "mibib_primary_slot_required": "切换到单 rootfs 前，两份 BOOTCONFIG 必须有效且一致，并选择物理第 1 区。",
+            "mibib_bad_block": "MIBIB 范围发现坏块或无法查询坏块，已停止写入。",
+            "mibib_no_valid_copy": "无法找到可保留的有效 MIBIB 副本，已停止写入。",
+            "mibib_write_unavailable": "无法写入 MIBIB，请检查闪存状态。",
+            "mibib_write_or_readback_failed": "MIBIB 写入或回读失败。请保留救援连接并核对备份与串口日志，确认恢复方案。",
             "ptable.hint": t["zh-cn"].updateHint("分区表（GPT 或 MIBIB）"),
             "ptable.warn.1": t["zh-cn"].warnChoose("分区表"),
             "ptable.warn.2": t["zh-cn"].warnDanger("分区表"),

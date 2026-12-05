@@ -27,6 +27,10 @@ typedef u32 rt3_mibib_u32;
 int rt3_mibib_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 		    rt3_mibib_u32 ages[RT3_MIBIB_COPIES]);
 
+/* Same format with a variable number of trailing erased blocks. */
+int rt3_mibib_check_sized(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
+			 rt3_mibib_u32 ages[RT3_MIBIB_COPIES]);
+
 /* Age stored in one erase block's MIBIB header, or -1 when it is not a copy. */
 int rt3_mibib_block_age(const rt3_mibib_u8 *block, rt3_mibib_u32 size,
 			rt3_mibib_u32 *age);

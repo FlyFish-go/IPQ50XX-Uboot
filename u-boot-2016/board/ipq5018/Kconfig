@@ -64,6 +64,7 @@ config LIST_FUSE
 
 config TARGET_IPQ5018_CMCC_MR3000D_CI
     bool "CMCC MR3000D-CI board support"
+    select FAILSAFE_MIBIB_PRESETS
 	default n
     help
 	  Enable support for the CMCC MR3000D-CI router with the stock CDT

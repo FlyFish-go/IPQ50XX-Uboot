@@ -12,8 +12,10 @@ api_start = api.index("typedef struct {\n\tbool spi;\n\tbool nand;\n\tbool mmc;"
 api_end = api.index("// =============================================================================\n// flash_type enum", api_start)
 api_chunk = api[api_start:api_end]
 qpic_start = qpic.index("static bool qpic_serial_model_identified;")
-qpic_end = qpic.index("#endif", qpic_start)
-qpic_chunk = qpic[qpic_start:qpic_end]
+qpic_model_end = qpic.index("#endif", qpic_start)
+qpic_spare_start = qpic.index("static struct qpic_nand_dev qpic_nand_dev;", qpic_model_end)
+qpic_spare_end = qpic.index("#endif", qpic_spare_start)
+qpic_chunk = qpic[qpic_start:qpic_model_end] + qpic[qpic_spare_start:qpic_spare_end]
 
 c = r'''#include <stdbool.h>
 #include <stddef.h>

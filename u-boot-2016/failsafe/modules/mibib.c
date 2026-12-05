@@ -28,6 +28,7 @@
 #include <failsafe/failsafe.h>
 #include <failsafe/fw_dec.h>
 #include <ipq_api.h>
+#include <mibib_presets.h>
 #if defined(CONFIG_H3C_MIBIB_RAM_RELOAD)
 #include <rt3000_b_layout.h>
 #endif
@@ -173,6 +174,25 @@ static int h3c_reload_mibib_ram_only(const void *image, size_t image_size)
 }
 #endif
 
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+static int check_nand_reload(const nand_info_t *nand, const struct httpd_form_value *file)
+{
+    const u64 table_magic = HEADER_MAGIC_PTABLE;
+    const void *live = get_smem_ptable_addr();
+    const u8 *image = (const u8 *)file->data;
+    u32 blocks = nand->size / RT3_MIBIB_BLOCK;
+
+    if (nand->writesize != RT3_MIBIB_PAGE || nand->erasesize != RT3_MIBIB_BLOCK ||
+        file->size > nand->size)
+        return -EINVAL;
+    /* A 9008 session can start with no table. Protect its in-use extents
+     * once flash detection or a prior reload has provided a SMEM table. */
+    if (!memcmp(live, &table_magic, sizeof(table_magic)))
+        return mibib_nand_check_layout(image, file->size, live, blocks);
+    return mibib_nand_check(image, file->size, blocks);
+}
+#endif
+
 static void mibib_reload_handler(enum httpd_uri_handler_status status,
         struct httpd_request *request,
         struct httpd_response *response)
@@ -230,12 +250,21 @@ static void mibib_reload_handler(enum httpd_uri_handler_status status,
 #endif
     }
 
-    fw_type = check_fw_type((uintptr_t)mibib->data, mibib->size);
+    fw_type = mibib->size >= 0x808 ?
+        check_fw_type((uintptr_t)mibib->data, mibib->size) : FW_TYPE_UNKNOWN;
     switch (fw_type) {
     case FW_TYPE_MIBIB_NAND:
         if (!has_nand())
 			goto flash_not_found;
         nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
+#ifndef CONFIG_H3C_IPQ5018_COMMON
+        if (check_nand_reload(nand, mibib)) {
+            handle_fail_led_state();
+            response->data = "{\"status\":\"fail\",\"info\":{\"type\":\"invalid_mibib_file\"}}";
+            response->size = strlen(response->data);
+            return;
+        }
+#endif
 #ifdef CONFIG_QPIC_SERIAL
 		sfi->flash_type = SMEM_BOOT_QSPI_NAND_FLASH;
 #else
@@ -306,4 +335,5 @@ flash_not_found:
 void mibib_register_uri_handlers(struct httpd_instance *inst)
 {
 	httpd_register_uri_handler(inst, "/mibib/reload", &mibib_reload_handler, NULL);
+	mibib_preset_register(inst);
 }

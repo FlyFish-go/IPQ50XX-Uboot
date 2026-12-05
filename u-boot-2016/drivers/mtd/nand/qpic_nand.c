@@ -72,7 +72,7 @@ static unsigned int qpic_auto_storage_bits; /* ECC of the stored boot chain */
 #include <rt3000_b_fw_core.h>
 #include <rt3000_b_layout.h>
 #endif
-#ifdef CONFIG_H3C_IPQ5018_COMMON
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
 #include <qpic_nand_model.h>
 #endif
 #include <linux/mtd/nand.h>
@@ -875,7 +875,7 @@ static int qpic_nand_select_source_profile(
 	return 1;
 }
 #endif
-#ifdef CONFIG_H3C_QPIC_DUAL_ECC
+#if defined(CONFIG_H3C_QPIC_DUAL_ECC) || defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
 static bool qpic_serial_model_identified;
 int qpic_nand_get_model_info(struct qpic_nand_model_info *info)
 {
@@ -887,6 +887,8 @@ int qpic_nand_get_model_info(struct qpic_nand_model_info *info)
 	info->id[2] = serial_params->id[2];
 	return 0;
 }
+#endif
+#ifdef CONFIG_H3C_QPIC_DUAL_ECC
 static struct qpic_nand_dev qpic_nand_dev;
 /* The spare size the controller runs with. It is the QPIC table value unless
  * a catalog row (build pin or NAND auto) replaced it in
@@ -2602,7 +2604,7 @@ static int qpic_nand_read_id_serial(struct mtd_info *mtd)
 	int i;
 	int is_idfound;
 	struct qpic_nand_dev *dev = MTD_QPIC_NAND_DEV(mtd);
-#ifdef CONFIG_H3C_QPIC_DUAL_ECC
+#if defined(CONFIG_H3C_QPIC_DUAL_ECC) || defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
 	qpic_serial_model_identified = false;
 #endif
 #ifdef CONFIG_H3C_NAND_PROFILE_ID
@@ -2638,7 +2640,7 @@ static int qpic_nand_read_id_serial(struct mtd_info *mtd)
 				if (qpic_nand_select_source_profile(serial_params) < 0)
 					return -EINVAL;
 #endif
-#ifdef CONFIG_H3C_QPIC_DUAL_ECC
+#if defined(CONFIG_H3C_QPIC_DUAL_ECC) || defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
 				qpic_serial_model_identified = true;
 #endif
 				printf("Serial Nand Device Found With ID: 0x%02x 0x%02x\n",
