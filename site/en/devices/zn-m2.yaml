@@ -1,0 +1,34 @@
+vendor: ZN
+family: ZN M2
+summary: ZN M2 was flashed on a real unit and passed 4 cold boots. The rescue page switches between the stock dual-system partition table and a 96.5 MiB single-rootfs table. LEDs and buttons were not tested.
+brief: IPQ6000, parallel NAND; the rescue page offers the stock dual-system and a large single-rootfs table
+hardware:
+- label: Flash
+  value: 128 MiB parallel NAND (GigaDevice)
+- label: RAM
+  value: 512 MiB
+- label: Secure boot
+  value: Not enabled on the test unit
+tested:
+- Both APPSBL copies written (rescue page upload); 4 cold boots reached the stock system
+- The rescue page "stock dual-system" partition table is byte-identical to the factory table
+- After switching to the 96.5 MiB single-rootfs table the kernel sees rootfs at 0x1180000, size 0x6080000, with ETHPHYFW and CTCCFW unchanged; after switching back the stock system booted twice
+- Partition-table writes refuse a table made for another model
+- "RAM trial: network ports, NAND and rescue page work; NAND is read-only"
+not_tested:
+- Flashing and booting OpenWrt on the single-rootfs table
+- LEDs and the Reset button
+- In-system install
+slots:
+  note: Stock uses BOOTCONFIG to select the rootfs slot. The rescue page "Firmware Update" writes the slot that is booting and no longer forces slot 0 afterwards as the old build did.
+ttl:
+  interrupt: Press any key
+  port: LAN port
+rescue:
+  how: Interrupt boot with TTL, then enter `httpd`
+recovery:
+- The backup made before writing is the only way back. The rescue page "Firmware Update" can write a backed-up partition back unchanged.
+- If the bootloader itself is damaged, use TTL and a RAM trial package to get back to the rescue page, or use a programmer; first contact the maintainer in the QQ group 1131957442.
+links:
+- text: IPQ50XX-Uboot repository
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot

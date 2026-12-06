@@ -1,0 +1,43 @@
+id: zn-m2
+order: 45
+vendor: 兆能
+name: M2
+aliases: [ZN M2, ZN-M2]
+soc: IPQ6018 (IPQ6000)
+status: verified
+family: 兆能 M2
+summary: "兆能 M2 已实机刷入，冷启动 4 次通过；救援页可以在原厂双系统分区表和 96.5 MiB 单系统大分区表之间切换。LED 和按键没有测。"
+brief: "IPQ6000，并口 NAND；救援页自带原厂双系统和单系统大分区表"
+artifact: ipq6018_zn_m2
+hardware:
+  - { label: 闪存, value: "128 MiB 并口 NAND（GigaDevice）" }
+  - { label: 内存, value: "512 MiB" }
+  - { label: 安全启动, value: "样机未开启" }
+tested:
+  - "两份 APPSBL 写入（救援页上传），冷启动 4 次进原厂系统"
+  - "救援页「原厂双系统」分区表和出厂分区表逐字节一致"
+  - "切到 96.5 MiB 单系统分区表后，内核读到的 rootfs 是 0x1180000 起 0x6080000，ETHPHYFW 和 CTCCFW 两个分区不变；再切回双系统表，原厂系统 2 次启动正常"
+  - "写分区表时拒绝别的机型的表"
+  - "RAM 试跑：网口、NAND、救援页都正常，NAND 只读"
+not_tested:
+  - "单系统大分区表上刷 OpenWrt 并启动"
+  - "LED、Reset 按键"
+  - "系统内安装"
+slots:
+  mechanism: bootconfig
+  note: "原厂用 BOOTCONFIG 选 rootfs 槽。救援页「固件更新」写入当前启动的槽，不再像旧版那样写完强制切回第 0 槽。"
+install:
+  method: ttl
+ttl:
+  prompt: "IPQ6018#"
+  interrupt: 按任意键
+  fdt: "0x4a4c4004"
+  port: LAN 口
+rescue:
+  how: TTL 截停启动后输入 `httpd`
+  address: 192.168.1.1
+recovery:
+  - 写入前的备份是唯一的退路。救援页「固件更新」可以把备份的分区原样写回。
+  - 启动程序本身损坏时，需要 TTL 加 RAM 试跑包重新进救援页，或者用编程器；先到 QQ 群 1131957442 联系维护者。
+links:
+  - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
