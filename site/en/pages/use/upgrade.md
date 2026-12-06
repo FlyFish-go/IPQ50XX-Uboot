@@ -13,7 +13,7 @@ On a router that already has this project's U-Boot, all upgrades are done from t
 
 From v0.2.0 on, there is one U-Boot file per Hardware group. U-Boot detects the flash type at boot, so you no longer need to pick a folder by flash type.
 
-First open the rescue page. Check "Hardware Family" (HW-A, B, C, D) in "System Info", then download the two files for that group from the [v0.2.0 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.2.0): `h3c-hw-x.mbn` and `h3c-hw-x-ram-rescue.elf` (replace x with a, b, c, d).
+First open the rescue page. Check "Hardware Family" (HW-A, B, C, D) in "System Info", then download the two files for that group from the [v0.3.0 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0): `h3c-hw-x.mbn` and `h3c-hw-x-ram-rescue.elf` (replace x with a, b, c, d).
 
 **Already on v0.2.0 or later**: upload `h3c-hw-x.mbn` in "U-Boot Update", wait for the write to finish, then power off and reboot.
 
@@ -23,7 +23,7 @@ First open the rescue page. Check "Hardware Family" (HW-A, B, C, D) in "System I
 2. After the upload finishes, enter `bootelf ${fileaddr}` in the command box and press Enter. The page will disconnect; this is normal;
 3. Wait about 10 s, then open `http://192.168.10.1` again (a private window is recommended; see [Open the rescue page](/use/rescue)). "System Info" should say "RAM rescue build (not installed in flash)". Nothing has been written yet;
 4. In "U-Boot Update" on this new page, upload `h3c-hw-x.mbn`. Both APPSBL copies are written and read back for verification;
-5. Power off and reboot. The version in "System Info" includes `v0.2.0`.
+5. Power off and reboot. The version in "System Info" includes `v0.3.0`.
 
 If the page still will not open after step 2, power off and reboot to return to the original version; nothing has changed. Just try again.
 

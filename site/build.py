@@ -85,7 +85,7 @@ LINKS = {
     'report': 'https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml',
     'ci': 'https://github.com/FlyFish-go/IPQ50XX-Uboot/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess',
     'bootbridge': '/bootbridge/',
-    'h3c_release': 'https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.2.0',
+    'h3c_release': 'https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0',
     'sponsor': 'https://ifdian.net/a/FlyFish-go',
 }
 QQ = '1131957442'
@@ -792,10 +792,10 @@ def download_cell(d, route, releases):
                  'by people who already have a serial console or U-Boot access.')
     if route == 'web':
         return T(f'安装不用单独下载，BootBridge 会写入 U-Boot。以后升级用 '
-                 f'<a href="{LINKS["h3c_release"]}">v0.2.0 发布页</a>里的 '
+                 f'<a href="{LINKS["h3c_release"]}">v0.3.0 发布页</a>里的 '
                  '<code>h3c-hw-x.mbn</code>，x 是救援页「系统信息」里的硬件系列；每组一个文件，闪存型号自动识别。',
                  f'No separate download is needed for installation; BootBridge writes U-Boot. For later upgrades use '
-                 f'<code>h3c-hw-x.mbn</code> from the <a href="{LINKS["h3c_release"]}">v0.2.0 release page</a>, where x is '
+                 f'<code>h3c-hw-x.mbn</code> from the <a href="{LINKS["h3c_release"]}">v0.3.0 release page</a>, where x is '
                  'the hardware family in "System Info" on the rescue page. There is one file per group, and the flash '
                  'model is detected automatically.')
     a = d['artifact']

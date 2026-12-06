@@ -13,7 +13,7 @@ description: 在救援页里升级 IPQ50XX-Uboot，以及怎么回到原厂系�
 
 从 v0.2.0 起，每个硬件组只有一个 U-Boot 文件，U-Boot 启动时自己识别闪存型号，不用再按闪存型号挑文件夹。
 
-先进救援页，在「系统信息」里看「硬件系列」（HW-A、B、C、D），再到 [v0.2.0 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.2.0)下载这一组的两个文件：`h3c-hw-x.mbn` 和 `h3c-hw-x-ram-rescue.elf`（x 换成 a、b、c、d）。
+先进救援页，在「系统信息」里看「硬件系列」（HW-A、B、C、D），再到 [v0.3.0 发布页](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0)下载这一组的两个文件：`h3c-hw-x.mbn` 和 `h3c-hw-x-ram-rescue.elf`（x 换成 a、b、c、d）。
 
 **已经是 v0.2.0 或更新的**：在「U-Boot 更新」上传 `h3c-hw-x.mbn`，等写完，断电重启。
 
@@ -23,7 +23,7 @@ description: 在救援页里升级 IPQ50XX-Uboot，以及怎么回到原厂系�
 2. 上传完在命令框输入 `bootelf ${fileaddr}`，回车。页面会断开，这是正常的；
 3. 等 10 秒左右，重新打开 `http://192.168.10.1`（建议用无痕窗口，见[进入救援页](/use/rescue)）。「系统信息」里写着「RAM 救援版（未写入闪存）」就对了。这时什么都还没写；
 4. 在这个新页面的「U-Boot 更新」上传 `h3c-hw-x.mbn`，两份 APPSBL 一起写入、读回核对；
-5. 断电重启，「系统信息」里的版本带 `v0.2.0`。
+5. 断电重启，「系统信息」里的版本带 `v0.3.0`。
 
 第 2 步之后如果页面一直打不开，断电重启就回到原来的版本，什么都没变，重新来一次即可。
 
