@@ -119,7 +119,6 @@ config TARGET_IPQ6018_XIAOMI_AX1800
 config TARGET_IPQ6018_ZN_M2
     bool "ZN M2 board support"
 	default n
-    select BOARD_UNTESTED
     select IPQ_BOOTCONFIG_NAND_RESCUE
     select FAILSAFE_MIBIB_PRESETS
     help
