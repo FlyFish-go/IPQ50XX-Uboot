@@ -123,6 +123,9 @@
 
 	gmac_cfg {
 		ext_mdio_gpio = <36 37>;
+		/* Stock Linux drives MDC/MDIO at 8 mA. At the 2 mA default a
+		 * tester's NX54 read 0xffff from the QCA8337 at every address. */
+		ext_mdio_drive_ma = <8>;
 		/* OEM control FDT advertises GPIO46, but R1 leaves it untouched. */
 
 		gmac1_cfg {

@@ -762,6 +762,14 @@ static void set_ext_mdio_gpio(int node)
 	unsigned int mdio_gpio[2] = {0};
 	int status = -1;
 	unsigned int *mdio_gpio_base;
+	/* TLMM cfg: pull-up, function 1, drive strength in bits 8:6
+	 * (0 = 2 mA ... 3 = 8 mA). */
+	unsigned int cfg = 0x7;
+	unsigned int drv_ma = fdtdec_get_uint(gd->fdt_blob, node,
+					      "ext_mdio_drive_ma", 2);
+
+	if (drv_ma >= 2 && drv_ma <= 16)
+		cfg |= ((drv_ma / 2) - 1) << 6;
 
 	status = fdtdec_get_int_array(gd->fdt_blob,
 					node,
@@ -772,11 +780,11 @@ static void set_ext_mdio_gpio(int node)
 		/*  mdc  */
 		mdio_gpio_base =
 			(unsigned int *)GPIO_CONFIG_ADDR(mdio_gpio[0]);
-		writel(0x7, mdio_gpio_base);
+		writel(cfg, mdio_gpio_base);
 		/*  mdio */
 		mdio_gpio_base =
 			(unsigned int *)GPIO_CONFIG_ADDR(mdio_gpio[1]);
-		writel(0x7, mdio_gpio_base);
+		writel(cfg, mdio_gpio_base);
 	}
 }
 
