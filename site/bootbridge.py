@@ -21,10 +21,10 @@ def build_bootbridge(out, layout, fix_links, lang='zh'):
         frame = Path(tmp) / 'frame.html'
         frame.write_text(fix_links(page, shell), encoding='utf-8')
         subprocess.run([sys.executable, str(WEB / 'build_site.py'),
-                        '--release-dir', os.environ.get('BB_PUBLIC_RELEASE', str(WEB / 'release' / 'BB2-R8')),
+                        '--release-dir', os.environ.get('BB_PUBLIC_RELEASE', str(WEB / 'release' / 'BB2-R9')),
                         '--config', str(SITE / 'data' / 'bootbridge.json'),
                         '--repo-url', 'https://github.com/FlyFish-go/IPQ50XX-Uboot',
-                        '--build-label', 'NX30 family: installs U-Boot v0.2.0 directly' if lang == 'en'
-                        else 'NX30 家族直接安装 U-Boot v0.2.0',
+                        '--build-label', 'NX30 family v0.2.0 · NX54 v0.3.1-nx54.1' if lang == 'en'
+                        else 'NX30 家族 v0.2.0 · NX54 v0.3.1-nx54.1',
                         '--guide-frame', str(frame),
                         '--out', str(out)] + (['--nx54', os.environ['BB_NX54_MODE']] if os.environ.get('BB_NX54_MODE') else []), check=True)

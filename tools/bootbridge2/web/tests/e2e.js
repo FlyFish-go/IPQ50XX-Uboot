@@ -47,6 +47,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
     }
     if (model === 'NX54') ok('NX54: no testing badge', !(await page.locator('[data-model="NX54"]').textContent()).includes('测试中'));
     await page.click('[data-model="' + model + '"]');
+    if (model === 'NX54') ok('NX54: selected model shows the rescue fix version',
+      (await page.textContent('body')).includes('v0.3.1-nx54.1'));
     await page.click('[data-act="next"]');
     if (model === 'NX54') ok('NX54: official firmware via external link (R014 no longer on H3C)',
       await page.locator('a[href="https://wwaok.lanzouv.com/i0YGW4ih0ijc"]').count() === 1 &&

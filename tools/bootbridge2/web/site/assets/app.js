@@ -357,7 +357,7 @@
     return head(1, l.s1t, l.s1l) + '<div class="model-list" role="radiogroup" aria-label="' + esc(l.s1t) + '">' + CAT.guide.map(function (g) {
       var sel = S.model === g.id;
       return '<button class="model-option" data-model="' + esc(g.id) + '" role="radio" aria-checked="' + sel + '"><span class="model-name">' + esc(g.primary) + (g.alias ? ' (' + esc(g.alias) + ')' : '') + (g.testing ? ' <span class="testing-text">' + l.testing + '</span>' : '') + '</span><span>' + fmt(l.needVer, { v: esc(g.version) }) + '</span></button>';
-    }).join('') + '</div><p class="fine">' + l.s1fine + '</p>';
+    }).join('') + '</div><p class="fine">' + (S.model === 'NX54' ? l.s1fineNX54 : l.s1fine) + '</p>';
   }
 
   function fileZone() {

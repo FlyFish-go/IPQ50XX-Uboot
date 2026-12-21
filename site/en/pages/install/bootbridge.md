@@ -51,19 +51,23 @@ The backup from step 6 holds this router's calibration data (ART), MAC address a
 Files such as `appsbl.mbn` and `appsbl.partition.bin` are not firmware the stock upgrade page accepts. Uploading them directly does nothing and may cause errors. The first install must go through BootBridge.
 :::
 
-## Check the install, v0.2.0
+## Verify the installed U-Boot version
 
-The new BootBridge (rule set BB2-R8) installs **U-Boot v0.2.0 release** directly. You no longer need a RAM rescue build as an intermediate step:
+BootBridge (BB2-R9) installs **v0.2.0** on the NX30 family and **v0.3.1-nx54.1** on the NX54.
 
 1. After the first boot succeeds, cut power. Hold Reset and power on. Release after the red LED has flashed three times. Open `http://192.168.10.1` in a browser to enter the rescue page (a private window is recommended; see [Enter the rescue page](/use/rescue));
-2. In "System Info", check "Hardware Family": HW-A, HW-B, HW-C or HW-D;
-3. Check that the version in "System Info" includes `v0.2.0`, and save a backup.
+2. In "System Info", check "Hardware Family": HW-A, HW-B, HW-C or HW-D for the NX30 family, or NX54 for the NX54.
+3. Check that the version in "System Info" matches your model above, and save a backup.
 
 Releasing after one or two flashes switches systems. See [Flash firmware and switch systems](/use/firmware#switch-systems). Machines that were installed with pre.5 using an older tool still follow the [old upgrade steps](/use/upgrade#h3c-nx30-family).
 
-NX54 notes: H3C no longer provides official firmware R014, so BootBridge step 2 provides a mirror download link and verifies the SHA-256 locally. The stock system does not need upgrading first. It installs nx54-test.1. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
+NX54 notes: H3C no longer provides official firmware R014, so BootBridge step 2 provides a mirror download link and verifies the SHA-256 locally. The stock system does not need upgrading first. See the [NX54 model page](/devices/h3c-nx54). The BX54E is not supported yet. Holding MESH to return has not been verified on real hardware. The NX54 flash is passed using the same stock NAND table as the NX30 family (the stock table is the same as the NX30 one, with 17 flash/ECC combinations).
 
 ## Frequently asked questions
+
+::: details NX54 rescue page unreachable over LAN after three red flashes
+On some NX54 units, earlier U-Boot builds cannot detect the QCA8337 switch. BB2-R9 raises the GPIO36/37 drive strength from 2 mA to the stock 8 mA. If the stock system still boots, keep your original backup and repeat the installation above with a newly generated BB2-R9 package. Previously downloaded packages do not update automatically.
+:::
 
 ::: details BootBridge says the version is wrong or the check failed
 The official firmware you downloaded is not the required version, or the file is incomplete. Download it again from the address given on the page. Do not substitute another version.
@@ -76,7 +80,7 @@ The official firmware you downloaded is not the required version, or the file is
 :::
 
 ::: details It says "APPSBL partition does not match the candidate"
-The stock system was upgraded online in the web admin, so the boot partitions switched to the other set. BB2-R7 does not handle this. BB2-R8 fixes it: reopen this page, check that the rule set in the technical information is BB2-R8, build the bridge package again and flash it. You can also upload the same version of the official firmware again from the stock web page, then flash the bridge package again.
+The stock system was upgraded online in the web admin, so the boot partitions switched to the other set. BB2-R7 does not handle this. BB2-R8 fixes it: reopen this page, check that the rule set in the technical information is BB2-R9, build the bridge package again and flash it. You can also upload the same version of the official firmware again from the stock web page, then flash the bridge package again.
 :::
 
 ::: details It says the model does not match

@@ -713,7 +713,7 @@ def web_steps(d):
                    '- **Detection fails**: do not force a file from another model; take a screenshot and ask in the QQ group or an Issue.'),
              ])),
         dict(id='upgrade', title=T(f'确认 U-Boot {ub}', f'Confirm U-Boot {ub}'), note=n.get('upgrade'),
-             body=((T(f'BootBridge 安装的是 U-Boot 测试版 `{ub}`。', f'BootBridge installed the U-Boot test build `{ub}`.')
+             body=((T(f'BootBridge 安装的是 U-Boot `{ub}`。', f'BootBridge installs U-Boot `{ub}`.')
                     if ub != 'v0.2.0' else
                     T('新版 BootBridge 直接安装 v0.2.0 正式版，不需要再经过旧版或 RAM 救援版升级。',
                       'The new BootBridge installs the v0.2.0 release directly; no upgrade through an older version or the '
@@ -728,12 +728,8 @@ def web_steps(d):
                         f'After the first boot is stable, {r.get("how", "hold Reset while powering on")}. Open '
                         '`http://192.168.10.1` to enter the rescue page and check the version in "System Info".'))
                    + INCOGNITO()),
-             check=(T('重启后，救援页「系统信息」里的 U-Boot 版本带 `v0.2.0`。',
-                      'After reboot, "System Info" in the rescue page shows a U-Boot version containing `v0.2.0`.')
-                    if ub == 'v0.2.0' else
-                    T(f'重启后，救援页「系统信息」里有 U-Boot 版本信息（{ub} 的版本串是 `v0.2.0-1255aa29bb43`）。',
-                      f'After reboot, "System Info" in the rescue page shows the U-Boot version '
-                      f'(the version string for {ub} is `v0.2.0-1255aa29bb43`).'))),
+             check=T(f'重启后，救援页「系统信息」里的 U-Boot 版本带 `{ub}`。',
+                     f'After reboot, "System Info" on the rescue page shows a U-Boot version containing `{ub}`.')),
         dict(id='verify', title=T('记住怎么进救援页', 'Remember how to enter the rescue page'), note=n.get('verify'),
              body=T(f'以后进救援页：{r.get("how", "按住 Reset 通电")}，打开 `http://{r.get("address", "192.168.10.1")}`{INCOGNITO_SHORT()}。',
                     f'To enter the rescue page later: {r.get("how", "hold Reset while powering on")}, then open '
@@ -784,12 +780,8 @@ def render_steps(steps):
 def download_cell(d, route, releases):
     ub = d['install'].get('uboot', 'v0.2.0')
     if route == 'web' and ub != 'v0.2.0':
-        url = f'https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/{ub}'
-        return T(f'安装不用单独下载，BootBridge 会写入 U-Boot。测试版的 <code>.mbn</code> 在 '
-                 f'<a href="{esc(url)}">{esc(ub)} 发布页</a>，只给已有串口或 U-Boot 环境的人手动刷。',
-                 f'No separate download is needed for installation; BootBridge writes U-Boot. The test build\'s '
-                 f'<code>.mbn</code> is on the <a href="{esc(url)}">{esc(ub)} release page</a>, for manual flashing only '
-                 'by people who already have a serial console or U-Boot access.')
+        return T(f'BootBridge 已包含 U-Boot <code>{esc(ub)}</code>，无需单独下载。',
+                 f'BootBridge includes U-Boot <code>{esc(ub)}</code>. No separate download is needed.')
     if route == 'web':
         return T(f'安装不用单独下载，BootBridge 会写入 U-Boot。以后升级用 '
                  f'<a href="{LINKS["h3c_release"]}">v0.3.0 发布页</a>里的 '

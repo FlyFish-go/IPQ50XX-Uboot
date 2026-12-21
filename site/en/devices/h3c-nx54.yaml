@@ -1,4 +1,4 @@
-summary: 'H3C Magic NX54 (VER.A), U-Boot nx54-test.1. No disassembly is needed: install with the BootBridge web tool. H3C no longer provides R014; BootBridge step 2 provides a mirror download link. BX54E is not supported.'
+summary: 'BootBridge installs U-Boot v0.3.1-nx54.1 on the H3C Magic NX54 (VER.A) without disassembly. H3C no longer provides R014; BootBridge step 2 provides a mirror download link. BX54E is not supported.'
 brief: Supports BootBridge web install and stock dual system
 hardware:
 - label: Hardware
@@ -32,7 +32,7 @@ recovery:
 links:
 - text: BootBridge web version
   url: /bootbridge/
-- text: nx54-test.1 release notes
+- text: Earlier nx54-test.1 release notes
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/nx54-test.1
 - text: 'Matching firmware: OpenWrt + NSS v0.1.0-pre.6'
   url: https://github.com/FlyFish-go/H3C-Magic-NSS/releases/tag/v0.1.0-pre.6

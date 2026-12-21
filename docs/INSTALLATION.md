@@ -1,6 +1,6 @@
 # 安装说明
 
-当前 NX30 家族新版 BootBridge（BB2-R8）直接安装 **U-Boot v0.2.0 正式版**。NX54 为测试中；BX54E 暂不支持。长按 MESH 返回尚未实机验证。
+当前 NX30 家族新版 BootBridge（BB2-R9）直接安装 **U-Boot v0.2.0 正式版**。NX54 安装 **v0.3.1-nx54.1**。BX54E 暂不支持。长按 MESH 返回尚未实机验证。
 
 R6 相对 R5 修复 NX54 备份时分区名对调的识别，写 APPSBL 时逐页编程（包括全 FF 页），并对未登记的 NX54 闪存按引导链实测 ECC 实验性放行。实验性安装前务必生成并下载完整备份。
 
@@ -8,9 +8,13 @@ R7 相对 R6 只改 NX54 的闪存放行：和 NX30 家族一样按原厂 NAND �
 
 R8 相对 R7 修复 NX30 家族在线升级后无法安装：原厂后台在线升级会把引导分区切到另一套（BOOTCONFIG 选择位为 1），这时 Linux 看到的 `0:APPSBL`/`0:APPSBL_1` 名字互换，R7 会报“APPSBL 分区与候选不匹配”（`install → bad_partitions`）。R8 按物理偏移识别这对分区。仍用 R7 的话，可以先在原厂网页再手动上传一次同版本固件，让选择位切回 0。
 
+R9 将 NX54 的 MDC/MDIO 引脚（GPIO36/37）驱动电流从 2 mA 调到 8 mA，修复部分设备无法识别 QCA8337、LAN 口打不开救援页的问题。NX30 家族的四个 U-Boot 文件保持不变。
+
 ## 已装过本项目 U-Boot：从旧版升级
 
-已是 v0.2.0 的设备使用救援页「U-Boot 更新」上传对应 `h3c-hw-x.mbn`。旧版 BootBridge 装过 pre.5、或仍是 v0.1.0 及更早的设备，需要先加载对应组的 RAM 救援版，再写入 v0.2.0。完整步骤见[指南站升级说明](https://flyfish-go.github.io/IPQ50XX-Uboot/use/upgrade.html#h3c-nx30-家族)。历史 pre.3～pre.7 的专用说明仍保留在 `releases/`，不用于新版首次安装。
+NX54 若仍能启动原厂系统，请保留首次安装的完整备份，用 BB2-R9 重新生成桥接包并安装。
+
+NX30 家族已是 v0.2.0 的设备使用救援页「U-Boot 更新」上传对应 `h3c-hw-x.mbn`。旧版 BootBridge 装过 pre.5、或仍是 v0.1.0 及更早的设备，需要先加载对应组的 RAM 救援版，再写入 v0.2.0。完整步骤见[指南站升级说明](https://flyfish-go.github.io/IPQ50XX-Uboot/use/upgrade.html#h3c-nx30-家族)。历史 pre.3～pre.7 的专用说明仍保留在 `releases/`，不用于新版首次安装。
 
 ## 原厂设备：使用 BootBridge
 

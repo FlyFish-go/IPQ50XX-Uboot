@@ -30,7 +30,7 @@ class Release(unittest.TestCase):
         cls.audit = json.loads((d / 'provenance.json').read_text())
 
     def test_sealed_release(self):
-        self.assertEqual(verify_release(self.release)['rule_set'], 'BB2-R8')
+        self.assertEqual(verify_release(self.release)['rule_set'], 'BB2-R9')
 
     def test_no_xor(self):
         self.assertEqual({o[0] for o in self.plan['ops']}, {1, 2})
@@ -82,10 +82,28 @@ class Release(unittest.TestCase):
         rules_len, = struct.unpack_from('<I', raw, 8)
         rules = raw[64:64 + rules_len]
         self.assertNotIn(b'board NX54', rules)
-        self.assertIn(b'set BB2-R8\n', rules)
+        self.assertIn(b'set BB2-R9\n', rules)
         archive = lzma.decompress(raw[64 + rules_len:], format=lzma.FORMAT_ALONE)
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             self.assertEqual(set(tar.getnames()), {f'candidates/h3c-hw-{g}.mbn' for g in 'abcd'})
+
+    def test_nx54_mdio_fix(self):
+        meta = verify_release(self.release)
+        raw = (self.release / 'rules-nx54.bbpack').read_bytes()
+        rules_len, = struct.unpack_from('<I', raw, 8)
+        rules = raw[64:64 + rules_len]
+        self.assertEqual(rules, (self.release / 'rules-nx54.txt').read_bytes())
+        self.assertIn(f"set {meta['rule_set']}\n".encode(), rules)
+        archive = lzma.decompress(raw[64 + rules_len:], format=lzma.FORMAT_ALONE)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            mbn = tar.extractfile('candidates/h3c-nx54.mbn').read()
+        digest = hashlib.sha256(mbn).hexdigest()
+        self.assertEqual(digest, '4ebf0e8324bbc3d49ce057d53802c3560b861d24ff49d626484861f948aeb8ee')
+        self.assertIn((meta['nx54_uboot'] + '-').encode(), mbn)
+        rows = [line for line in rules.decode().splitlines() if line.startswith('candidate NX54-')]
+        self.assertEqual(len(rows), 17)
+        for row in rows:
+            self.assertIn('sha256=' + digest, row.split())
 
     def test_both_packs_contain_final_release(self):
         expected = dict(a='0e7fdfc682a978e79726da6addb77fb0f157fb4ab79f6e5f1e04b1d0ca8ca926',
