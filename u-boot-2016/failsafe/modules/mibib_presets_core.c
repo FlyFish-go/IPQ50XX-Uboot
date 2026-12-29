@@ -24,6 +24,21 @@
 	{ "0:ART",         60,  8, 0x200, 0x200 }, \
 	{ "0:TRAINING",    68,  4, 0x100, 0x100 }
 
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
+/* Both MP02.1 dumps use 322 + 322 + 286 erase blocks after TRAINING. */
+static const struct mibib_preset_part vs_dual[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",    72, 322, 0xa000, 0x100 },
+	{ "rootfs_1", 394, 322, 0xa000, 0x100 },
+	{ "plugins",  716, 286, 0x8e00, 0x100 },
+};
+static const struct mibib_preset_part vs_big[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",    72, 644, 0x14100, 0x100 },
+	{ "plugins",  716, 286, 0x8e00, 0x100 },
+};
+#endif
+
 #define ROOT_58_DUAL \
 	{ "rootfs",    72, 464, 0xe700, 0x100 }, \
 	{ "rootfs_1", 536, 464, 0xe700, 0x100 }
@@ -71,7 +86,7 @@ static const struct mibib_preset_part cmcc_58_dual[] = {
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MR3000D || \
-	CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_NX30
+	CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_NX30 || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
 static const struct mibib_preset_part xl[] = {
 	BOOT_PARTITIONS,
 	ROOT_XL,
@@ -157,6 +172,16 @@ const struct mibib_preset_part *mibib_preset_parts(unsigned int profile,
 						  unsigned int *count)
 {
 	switch (profile) {
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
+	case MIBIB_PROFILE_VS010:
+		if (preset == MIBIB_PRESET_DUAL)
+			RETURN_PARTS(vs_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(vs_big);
+		if (preset == MIBIB_PRESET_XL)
+			RETURN_PARTS(xl);
+		break;
+#endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_NX30
 	case MIBIB_PROFILE_NX30:
 		if (preset == MIBIB_PRESET_DUAL)

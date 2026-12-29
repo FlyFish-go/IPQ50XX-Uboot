@@ -284,6 +284,38 @@ static rt3_mibib_u32 rootfs_base(const rt3_mibib_u8 *table)
 	return start;
 }
 
+#if CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
+/* Accept only known layouts in BOTH directions. XL reclaims plugins. */
+static int vs_known(const rt3_mibib_u8 *sys, const rt3_mibib_u8 *usr)
+{
+	const struct mibib_preset_part *parts;
+	unsigned int preset, n, i;
+
+	for (preset = MIBIB_PRESET_DUAL; preset <= MIBIB_PRESET_XL; preset++) {
+		parts = mibib_preset_parts(MIBIB_PROFILE_VS010, preset, &n);
+		if (!parts || n != le32(sys + 12))
+			continue;
+		for (i = 0; i < n; i++) {
+			const rt3_mibib_u8 *e = entry_at(sys, i);
+			if (memcmp(e, parts[i].name, 16) ||
+			    le32(e + 16) != parts[i].start ||
+			    le32(e + 20) != parts[i].blocks || le32(e + 24) != 0xffff)
+				break;
+			if (usr) {
+				e = entry_at(usr, i);
+				if (le32(e + 16) != parts[i].user_kib ||
+				    le32(e + 20) != parts[i].spare_kib ||
+				    le32(e + 24) != 0xff00ffffU)
+					break;
+			}
+		}
+		if (i == n)
+			return 1;
+	}
+	return 0;
+}
+#endif
+
 int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 			   const rt3_mibib_u8 *live, rt3_mibib_u32 nand_blocks)
 {
@@ -295,6 +327,10 @@ int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 	    !live || !extents_ok(live, nand_blocks))
 		return -1;
 	candidate = image + RT3_MIBIB_PAGE;
+#if CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
+	return size == RT3_MIBIB_SIZE && nand_blocks == 1024 &&
+		vs_known(live, NULL) && vs_known(candidate, candidate + RT3_MIBIB_PAGE) ? 0 : -1;
+#endif
 	active_rootfs = find_entry(live, "rootfs");
 	active_backup = find_entry(live, "rootfs_1");
 	mibib = find_entry(live, "0:MIBIB");

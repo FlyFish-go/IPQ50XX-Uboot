@@ -17,6 +17,10 @@ config SLOT_BOOT_ONCE
     help
       Point BOOTCONFIG at the chosen slot for one boot and restore the old
       default early in that boot. The RAM trial cannot restore it after reset.
+config CMLYQ706X
+    bool "Aifeixun CMLYQ706X (MP02.1 wiring)"
+    depends on TARGET_IPQ5018_CUCC_VS010
+
 config FAILSAFE_MIBIB_PROFILE
     int
     default 2 if H3C_LAYOUT_NX54
@@ -27,6 +31,7 @@ config FAILSAFE_MIBIB_PROFILE
     default 6 if TARGET_IPQ5018_XIAOMI_CR8806
     default 7 if TARGET_IPQ6018_ZN_M2
     default 8 if TARGET_IPQ5018_CMCC_RAX3000Q
+    default 9 if TARGET_IPQ5018_CUCC_VS010
     default 0
     help
       Select a verified factory MIBIB layout for the rescue page.
@@ -53,6 +58,7 @@ config FAILSAFE_BOARD_ID
     default "ipq5018_cmcc_mr3000d_ci" if TARGET_IPQ5018_CMCC_MR3000D_CI
     default "ipq5018_cmcc_pz_l8" if TARGET_IPQ5018_CMCC_PZ_L8
     default "ipq5018_cmcc_rax3000q" if TARGET_IPQ5018_CMCC_RAX3000Q
+    default "ipq5018_aifeixun_cmlyq706x" if CMLYQ706X
     default "ipq5018_cucc_vs010" if TARGET_IPQ5018_CUCC_VS010
     default "ipq5018_jdcloud_ax3000" if TARGET_IPQ5018_JDCLOUD_AX3000
     default "ipq5018_lingyan_lyw_30m" if TARGET_IPQ5018_LINGYAN_LYW_30M

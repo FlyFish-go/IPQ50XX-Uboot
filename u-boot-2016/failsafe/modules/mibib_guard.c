@@ -18,7 +18,14 @@ bool mibib_guard_reboot_required(void)
 
 static bool nand_matches(void)
 {
-#ifdef CONFIG_TARGET_IPQ6018_ZN_M2
+#if CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
+	nand_info_t *nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
+
+	return smem_get_board_platform_type() == 0x08040000 &&
+		qca_smem_flash_info.flash_type == SMEM_BOOT_QSPI_NAND_FLASH &&
+		nand->size == 0x08000000 && nand->oobsize == 64 &&
+		nand->ecc_strength == 4;
+#elif defined(CONFIG_TARGET_IPQ6018_ZN_M2)
 	nand_info_t *nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
 
 	/* The QPIC serial model lookup does not describe parallel NAND. */
@@ -75,7 +82,8 @@ const char *mibib_guard_preflight(const void *data, unsigned long size)
 		return "mibib_wrong_board_or_layout";
 #endif
 	if (single_rootfs(data) && (smem_part_exists("rootfs_1") ||
-	    IS_ENABLED(CONFIG_FAILSAFE_MIBIB_PRESETS)) &&
+	    IS_ENABLED(CONFIG_FAILSAFE_MIBIB_PRESETS) ||
+	    IS_ENABLED(CONFIG_TARGET_IPQ5018_CUCC_VS010)) &&
 	    (!bootconfig_copies_identical() || get_bootconfig_readonly("rootfs") != 0))
 		return "mibib_primary_slot_required";
 	if (!(nand->flags & MTD_WRITEABLE))
