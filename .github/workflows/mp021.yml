@@ -53,10 +53,17 @@ jobs:
           cd "$RUNNER_TEMP/out"
           for build in "$name" "$name-ram"; do
             grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=9 "$build/.config"
-            dtb="$build/arch/arm/dts/ipq5018-aifeixun_cmlyq706x.dtb"
-            test "$(fdtget "$dtb" / model)" = ipq5018-aifeixun_cmlyq706x
-            test "$(fdtget "$dtb" / host_name)" = "Aifeixun CMLYQ706X"
-            test "$(fdtget -t x "$dtb" / machid)" = 8040000
+            python3 - "$build/dtb_combined.bin" <<'PY'
+          import pathlib, sys
+          import os
+          sys.path.insert(0, os.path.join(os.environ["GITHUB_WORKSPACE"], "release-tools"))
+          import dtbfacts
+          (_, _, blob), = dtbfacts.find_blobs(pathlib.Path(sys.argv[1]).read_bytes())
+          props = dtbfacts.parse_fdt(blob)["props"]
+          assert props["model"].rstrip(bytes(1)) == b"ipq5018-aifeixun_cmlyq706x"
+          assert props["host_name"].rstrip(bytes(1)) == b"Aifeixun CMLYQ706X"
+          assert int.from_bytes(props["machid"], "big") == 0x8040000
+          PY
           done
           cd dist
           test -s "$name.mbn"
