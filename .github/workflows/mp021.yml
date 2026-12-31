@@ -58,8 +58,12 @@ jobs:
           import os
           sys.path.insert(0, os.path.join(os.environ["GITHUB_WORKSPACE"], "release-tools"))
           import dtbfacts
-          (_, _, blob), = dtbfacts.find_blobs(pathlib.Path(sys.argv[1]).read_bytes())
-          props = dtbfacts.parse_fdt(blob)["props"]
+          boards = [dtbfacts.parse_fdt(b)["props"] for _, _, b in dtbfacts.find_blobs(pathlib.Path(sys.argv[1]).read_bytes())]
+          for board in boards:
+              print(board.get("model"), board.get("machid"))
+          target = [p for p in boards if int.from_bytes(p.get("machid", b""), "big") == 0x8040000]
+          assert target and all(p == target[0] for p in target)
+          props = target[0]
           assert props["model"].rstrip(bytes(1)) == b"ipq5018-aifeixun_cmlyq706x"
           assert props["host_name"].rstrip(bytes(1)) == b"Aifeixun CMLYQ706X"
           assert int.from_bytes(props["machid"], "big") == 0x8040000
