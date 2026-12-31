@@ -3,6 +3,7 @@
 #include "ipq5018-cucc_vs010.dts"
 
 / {
+	machid = <0x8040000>;
 	host_name = "Aifeixun CMLYQ706X";
 	model = "ipq5018-aifeixun_cmlyq706x";
 };
