@@ -171,7 +171,11 @@ dtb-$(CONFIG_TARGET_IPQ5018_H3C_HW_C) += ipq5018-h3c-hw-c.dtb
 dtb-$(CONFIG_TARGET_IPQ5018_H3C_HW_D) += ipq5018-h3c-hw-d.dtb
 dtb-$(CONFIG_TARGET_IPQ5018_CMCC_PZ_L8)        += ipq5018-cmcc_pz-l8.dtb
 dtb-$(CONFIG_TARGET_IPQ5018_CMCC_RAX3000Q)     += ipq5018-cmcc_rax3000q.dtb
+ifeq ($(CONFIG_CMLYQ706X),y)
+dtb-y += ipq5018-aifeixun_cmlyq706x.dtb
+else
 dtb-$(CONFIG_TARGET_IPQ5018_CUCC_VS010)        += ipq5018-cucc_vs010.dtb
+endif
 dtb-$(CONFIG_TARGET_IPQ5018_JDCLOUD_AX3000)    += ipq5018-jdcloud_ax3000.dtb
 dtb-$(CONFIG_TARGET_IPQ5018_LINGYAN_LYW_30M)  += ipq5018-lingyan_lyw-30m.dtb
 dtb-$(CONFIG_TARGET_IPQ5018_TCL_T30_PRO)      += ipq5018-tcl_t30-pro.dtb

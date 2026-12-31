@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Share MP02.1 wiring, but report our own identity in the console and /sysinfo.
+#include "ipq5018-cucc_vs010.dts"
+
+/ {
+	host_name = "Aifeixun CMLYQ706X";
+	model = "ipq5018-aifeixun_cmlyq706x";
+};

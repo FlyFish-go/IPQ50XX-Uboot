@@ -1,5 +1,7 @@
 name: VS010 and CMLYQ706X experimental U-Boot
 on:
+  push:
+    branches: [cmlyq706x-mp021-identity]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [ipq5018_cucc_vs010, ipq5018_aifeixun_cmlyq706x]
+        name: [ipq5018_aifeixun_cmlyq706x]
         kind: [defconfig]
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +53,10 @@ jobs:
           cd "$RUNNER_TEMP/out"
           for build in "$name" "$name-ram"; do
             grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=9 "$build/.config"
+            dtb="$build/arch/arm/dts/ipq5018-aifeixun_cmlyq706x.dtb"
+            test "$(fdtget "$dtb" / model)" = ipq5018-aifeixun_cmlyq706x
+            test "$(fdtget "$dtb" / host_name)" = "Aifeixun CMLYQ706X"
+            test "$(fdtget -t x "$dtb" / machid)" = 8040000
           done
           cd dist
           test -s "$name.mbn"
