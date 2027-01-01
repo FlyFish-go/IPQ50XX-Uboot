@@ -152,6 +152,12 @@ extern loff_t board_env_size;
 #define CONFIG_ENV_RANGE			board_env_range
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 #define CONFIG_SYS_MALLOC_LEN			(8 << 20)
+#elif defined(CONFIG_FAILSAFE_MIBIB_PRESETS)
+/* The rescue page builds a whole 512 KiB MIBIB preset in one buffer. */
+#define CONFIG_SYS_MALLOC_LEN			(CONFIG_ENV_SIZE_MAX + (4096 << 10))
+#elif !defined(CONFIG_IPQ_TINY)
+/* Failsafe ENV restore/rollback holds staged, snapshot, and import buffers. */
+#define CONFIG_SYS_MALLOC_LEN			(CONFIG_ENV_SIZE_MAX + (2048 << 10))
 #else
 #define CONFIG_SYS_MALLOC_LEN			(CONFIG_ENV_SIZE_MAX + (500 << 10))
 #endif

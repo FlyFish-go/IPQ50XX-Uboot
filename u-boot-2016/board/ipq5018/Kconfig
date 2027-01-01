@@ -107,7 +107,7 @@ config H3C_LAYOUT_NX54
     help
       NX54 is HW-A hardware (IPQ5018, QCA8337, machid 0x8040001) with its
       own OEM table: two 45.25 MiB rootfs slots, then pdt_data, pdt_data_1
-      and exp, no plugin and no single-rootfs layout. The build identity
+      and exp, or a 90.5 MiB rootfs with the same data partitions. The build identity
       and board name become NX54, so HW-A and NX54 images refuse each other.
 
 config H3C_HW_C_OEM_CNSS_SKIP4

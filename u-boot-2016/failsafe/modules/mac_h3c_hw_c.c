@@ -23,19 +23,15 @@ typedef unsigned char uchar;
 #define H3C_HW_C_MAC_READ_ONLY "true"
 #endif
 
+#include "../../include/h3c_ethaddr.h"
+
 #define H3C_HW_C_MAC_JSON_SIZE 320
 
 static char h3c_hw_c_mac_json[H3C_HW_C_MAC_JSON_SIZE];
 
 static bool h3c_hw_c_is_placeholder_mac(const uchar *mac)
 {
-	static const uchar placeholders[][6] = {
-		{ 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 },
-		{ 0x00, 0x11, 0x22, 0x33, 0x44, 0x56 },
-	};
-
-	return !memcmp(mac, placeholders[0], 6) ||
-	       !memcmp(mac, placeholders[1], 6);
+	return h3c_mac_is_placeholder(mac) || h3c_mac_is_rescue_temp(mac);
 }
 
 static bool h3c_hw_c_get_ram_ethaddr(uchar *mac)
@@ -84,9 +80,11 @@ static void h3c_hw_c_mac_info_handler(enum httpd_uri_handler_status status,
 			 "{\"part_name\":\"0:APPSBLENV\","
 			 "\"source\":\"uboot_environment\","
 			 "\"variable\":\"ethaddr\","
-			 "\"writable\":false,\"persistent\":false,"
-			 "\"read_only\":true,\"available\":false,"
-			 "\"reason\":\"no_valid_ram_ethaddr\",\"macs\":[]}");
+			 "\"writable\":%s,\"persistent\":%s,"
+			 "\"read_only\":%s,\"available\":false,"
+			 "\"reason\":\"no_valid_ram_ethaddr\",\"macs\":[]}",
+			 H3C_HW_C_MAC_WRITABLE, H3C_HW_C_MAC_PERSISTENT,
+			 H3C_HW_C_MAC_READ_ONLY);
 	}
 
 	response->info.code = 200;

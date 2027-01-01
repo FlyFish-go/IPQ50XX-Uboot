@@ -81,6 +81,9 @@ static inline void handle_success_led_state(void)
 
 bool httpd_is_running(void);
 void print_eth_init_halt_skip_hint(int init);
+#ifdef CONFIG_FAILSAFE_LAN_FIRST
+void failsafe_set_wan_fallback(int allow);
+#endif
 int boot_from_mem(ulong data_addr);
 /* Forget any upload validated but not yet written (its RAM may be reused). */
 void failsafe_upload_invalidate(void);

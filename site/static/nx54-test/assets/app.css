@@ -1,0 +1,91 @@
+/* BootBridge only supplies form controls; the guide owns the frame and palette. */
+#root { overflow-wrap: anywhere; }
+#root .mono, #root .url, #root .snfixed, #root .snin { font-family: var(--mono); }
+#root .bb-language { margin: 0 0 1rem; }
+#root button, #root input { font: inherit; }
+#root button { cursor: pointer; }
+#root button:disabled { cursor: default; opacity: .5; }
+#root :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#root .btn {
+  display: inline-block;
+  padding: .35rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg-2);
+  text-align: center;
+  line-height: 1.6;
+  max-width: 100%;
+}
+#root .btn:hover { color: var(--link); border-color: var(--accent); }
+#root .btn.primary, #root .btn[aria-pressed="true"] { color: var(--link); background: var(--accent-soft); border-color: var(--accent); }
+#root .step-link { padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; line-height: 2rem; text-align: left; }
+#root .bb-flow > li:not([aria-current]) { padding-bottom: 1.1rem; }
+#root .bb-flow > li[aria-current] { padding-bottom: 1.75rem; }
+#root .bb-current > h3 { color: var(--fg); }
+#root .model-list { margin: 1rem 0; border-top: 1px solid var(--line); }
+#root .model-option {
+  display: grid;
+  grid-template-columns: 1rem minmax(6rem, 1fr) minmax(0, 1.4fr);
+  gap: .65rem;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  padding: .7rem 0;
+  background: none;
+  color: var(--fg-2);
+  text-align: left;
+  align-items: baseline;
+}
+#root .model-option::before { content: ""; width: .85rem; height: .85rem; border: 1px solid var(--fg-3); border-radius: 50%; align-self: center; }
+#root .model-option[aria-checked="true"]::before { border: 4px solid var(--accent); }
+#root .model-option[aria-checked="true"] .model-name { color: var(--link); }
+#root .model-name { color: var(--fg); font-weight: 600; }
+#root .testing-text, #root .testing-note { color: var(--amber); }
+#root .testing-note { padding-left: 1rem; border-left: 3px solid var(--amber); }
+#root .fine, #root .bb-detail, #root .privacy, #root .snmeta { color: var(--fg-2); font-size: .875rem; margin: .75rem 0 1rem; }
+#root .bb-section { margin: 1rem 0; }
+#root .bb-section > h3 { margin: 1.5rem 0 .5rem; font-size: 1rem; }
+#root .linkrow, #root .acts, #root .row-end, #root .snrow, #root .bb-actions, #root .cmdbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; }
+#root .url { flex-basis: 100%; min-width: 0; font-size: .8125rem; }
+#root .drop { display: block; width: 100%; padding: 1.2rem; margin: 1rem 0; border: 1px dashed var(--fg-3); background: var(--bg-soft); color: var(--fg); text-align: left; }
+#root .drop > * { display: block; }
+#root .drop span, #root .drop small { color: var(--fg-2); margin-top: .4rem; }
+#root .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+#root .filerow .tx > *, #root .lbl { display: block; }
+#root .result { margin: 1rem 0; }
+#root .result .head p { margin: .4rem 0 1rem; }
+#root .result.warn, #root .result.err, #root .status { border-left: 3px solid var(--line); padding-left: 1rem; }
+#root .result.warn, #root .status.warn { background: none; border-radius: 0; }
+#root .result.ok > .head b { color: var(--link); }
+#root .rmeta { font-size: .875rem; }
+#root .rmeta .sep { margin: 0 .4rem; }
+#root dl.kv { margin: 1rem 0; }
+#root dl.kv dt { color: var(--fg-2); font-size: .875rem; margin-top: .7rem; }
+#root dl.kv dd { margin: 0; }
+#root table.kv { margin-bottom: 1rem; table-layout: fixed; }
+#root table.kv th { width: 7rem; white-space: normal; }
+#root table.kv td { overflow-wrap: anywhere; }
+#root .panel-foot { margin-top: 1.5rem; }
+#root .upgrade-check { display: flex; align-items: baseline; gap: .5rem; }
+#root input[type="checkbox"] { accent-color: var(--accent); }
+#root .snin { flex: 1; min-width: 0; width: 100%; padding: .4rem .6rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
+#root .tabs { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
+#root .tabs button { color: var(--fg-2); background: none; border: 0; border-bottom: 2px solid var(--line); padding: .3rem 0; }
+#root .tabs [aria-selected="true"] { color: var(--link); border-color: var(--accent); }
+#root .cmd pre { font: .8125rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--term-fg); background: var(--term-bg); border-color: var(--term-line); }
+#root .progtx { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; color: var(--fg-2); font-size: .875rem; }
+#root .prog { height: 3px; background: var(--line-2); margin: .7rem 0; }
+#root .prog i { display: block; height: 100%; background: var(--accent); }
+#root .indet i { width: 100%; }
+#root .about { white-space: pre-line; }
+#root .toast { color: var(--link); }
+.sr, .hidden-input { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+[hidden] { display: none !important; }
+@media (max-width: 54rem) {
+  #root .model-option { grid-template-columns: 1rem minmax(0, 1fr); gap: .15rem .65rem; }
+  #root .model-option > :last-child { grid-column: 2; font-size: .875rem; }
+  #root .model-option::before { grid-row: 1 / 3; }
+  #root table.kv th { width: 5.5rem; }
+  #root .btn { padding: .4rem .6rem; }
+}

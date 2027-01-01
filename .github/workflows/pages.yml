@@ -26,12 +26,19 @@ jobs:
       - run: pip install -r site/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y mtd-utils gcc
       - name: Verify public BootBridge inputs
-        run: BB_PUBLIC_RELEASE=tools/bootbridge2/web/release/BB2-R9 python3 tools/bootbridge2/web/tests/test_release.py
+        run: BB_PUBLIC_RELEASE="$(cd site && python3 -c 'import bootbridge; print(bootbridge.release_dir())')" python3 tools/bootbridge2/web/tests/test_release.py
       - name: Test firmware unpacker
         run: |
           node --test tools/fwunpack/tests/core.test.cjs
           python3 -I tools/fwunpack/tests/validator.py
       - run: python3 site/build.py
+      - run: python3 site/test_site.py
+      - name: Check installer rules and both site languages
+        run: |
+          (cd tools/bootbridge2 && make out/test_rules_guard && out/test_rules_guard)
+          npm install --prefix "$RUNNER_TEMP/ui" --no-package-lock --ignore-scripts playwright@1.64.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" node tools/bootbridge2/web/tests/test_web_ui.js site/dist/bootbridge
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

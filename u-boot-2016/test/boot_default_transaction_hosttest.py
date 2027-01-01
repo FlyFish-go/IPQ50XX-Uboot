@@ -50,6 +50,7 @@ int rt3_named_nand_write_window_open(struct mtd_info*,const char*,uint64_t,uint6
 int rt3_bootconfig_write_window_open(struct mtd_info*,const char*,uint64_t,uint64_t);
 void rt3_fw_write_window_close(void);
 int rt3_fw_write_window_close_status(void);
+int rt3_flash_reboot_required(void);
 ''',
     "asm/errno.h": "#include_next <asm/errno.h>\n",
     "net/httpd.h": r'''#ifndef HOST_HTTPD_H

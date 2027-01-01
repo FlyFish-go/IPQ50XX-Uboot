@@ -13,19 +13,23 @@ On a router that already has this project's U-Boot, all upgrades are done from t
 
 From v0.2.0 on, there is one U-Boot file per Hardware group. U-Boot detects the flash type at boot, so you no longer need to pick a folder by flash type.
 
-First open the rescue page. Check "Hardware Family" (HW-A, B, C, D) in "System Info", then download the two files for that group from the [v0.3.0 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0): `h3c-hw-x.mbn` and `h3c-hw-x-ram-rescue.elf` (replace x with a, b, c, d).
+First open the rescue page. Check "Hardware Family" (HW-A, B, C, D) in "System Info", then download the two files for that group from the [v0.4.1 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1): `h3c-hw-x.mbn` and `h3c-hw-x-ram-rescue.elf` (replace x with a, b, c, d).
 
 **Already on v0.2.0 or later**: upload `h3c-hw-x.mbn` in "U-Boot Update", wait for the write to finish, then power off and reboot.
 
-**Still on v0.1.0, pre.5 installed by an older BootBridge, or an earlier version**: the old "U-Boot Update" accepts only the old files grouped by flash type and will reject the new ones. Use the RAM rescue build as an intermediate step. The new BootBridge on this site installs v0.2.0 directly, so this step is not needed:
+**Still on v0.1.0, pre.5 installed by an older BootBridge, or an earlier version**: the old "U-Boot Update" accepts only the old files grouped by flash type and will reject the new ones. Use the RAM rescue build as an intermediate step. The new BootBridge on this site installs {{bb.nx30_uboot}} directly, so this step is not needed:
 
 1. Open "Web Terminal", click "Upload file", and select `h3c-hw-x-ram-rescue.elf`;
 2. After the upload finishes, enter `bootelf ${fileaddr}` in the command box and press Enter. The page will disconnect; this is normal;
 3. Wait about 10 s, then open `http://192.168.10.1` again (a private window is recommended; see [Open the rescue page](/use/rescue)). "System Info" should say "RAM rescue build (not installed in flash)". Nothing has been written yet;
 4. In "U-Boot Update" on this new page, upload `h3c-hw-x.mbn`. Both APPSBL copies are written and read back for verification;
-5. Power off and reboot. The version in "System Info" includes `v0.3.0`.
+5. Power off and reboot. The version in "System Info" includes `v0.4.1`.
 
 If the page still will not open after step 2, power off and reboot to return to the original version; nothing has changed. Just try again.
+
+### H3C NX54 (VER.A)
+
+Use only `h3c-nx54.mbn` from a release that explicitly lists your version. HW-A and NX54-EU are incompatible. If the rescue page is unreachable but stock firmware still boots, keep your original backup and follow the [BootBridge instructions](/install/bootbridge). If the issue persists, report the version, LED sequence and port link state in [issue #5](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/5). Keep backups private.
 
 ### Other models
 

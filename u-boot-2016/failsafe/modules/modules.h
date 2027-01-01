@@ -44,8 +44,10 @@ void syslog_register_uri_handlers(struct httpd_instance *inst);
 void slots_generic_register_uri_handlers(struct httpd_instance *inst);
 void slots_generic_invalidate_cache(void);
 #endif
-#ifdef CONFIG_H3C_IPQ5018_COMMON
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
 int failsafe_env_set_persistent(const char *name, const char *value);
+#endif
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 void slots_rt3000_b_register_uri_handlers(struct httpd_instance *inst);
 void boot_default_rt3000_b_register_uri_handlers(struct httpd_instance *inst);
 void rt3_metadata_register_uri_handlers(struct httpd_instance *inst);

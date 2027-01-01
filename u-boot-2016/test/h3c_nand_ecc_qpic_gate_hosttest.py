@@ -35,6 +35,7 @@ static struct {
  struct nx30_d_protect_state protection;
 } nx30_d_nand_window;
 static int nx30_d_window_close_error;
+static int rt3_flash_reboot_lock;
 static unsigned int protect_reads, protect_writes, protect_value = 0x7c;
 static int nx30_d_protect_get(void *context, unsigned int *value)
 { (void)context; protect_reads++; *value=protect_value; return 0; }
@@ -88,6 +89,13 @@ int main(void)
  /* ... but asking for ECC4 there is refused before any A0 IO. */
  assert(nx30_d_qpic_write_window_open(&nand_info[0],0x900000,0x2800000,4)<0);
  assert(!protect_reads && !protect_writes && !nx30_d_nand_window.core.open);
+ /* Non-HW-D build never opens XL 0x900000+0x7400000; reboot lock stops before A0 IO. */
+ assert(nx30_d_qpic_write_window_open(&nand_info[0],0x900000,0x7400000,8)<0);
+ assert(!protect_reads && !protect_writes && !nx30_d_nand_window.core.open);
+ rt3_flash_reboot_lock=1;
+ assert(nx30_d_qpic_write_window_open(&nand_info[0],0x900000,0x2800000,8)==-EROFS);
+ assert(!protect_reads && !protect_writes && !nx30_d_nand_window.core.open);
+ rt3_flash_reboot_lock=0;
  cleanup(&m);
  puts("Real QPIC open + real ECC gate: inconsistent/unknown denied before protection; ECC4 and ECC8 system controls PASS");
  return 0;

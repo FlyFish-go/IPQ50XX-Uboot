@@ -45,7 +45,7 @@ The model decides which method to use. The model page only lists the one that ap
 |---|---|---|
 | [BootBridge web install](/install/bootbridge) | H3C NX30, RT3000, RC3000, RW3000, NX54 | No |
 | [TTL serial install](/install/ttl) | Other verified models | Yes |
-| [RAM trial](/install/ram-trial) | Untested models, for testers only | Yes, no flash write |
+| [RAM trial](/install/ram-trial) | Boot from RAM first | Yes, no flash write |
 
 [In-system install](/install/shell) (Telnet / SSH), which does not need the case opened, is still being researched.
 

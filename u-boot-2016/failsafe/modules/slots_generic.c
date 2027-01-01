@@ -15,6 +15,10 @@
 #include <net/tcp.h>
 #include <net/httpd.h>
 #include <ipq_api.h>
+#include <mibib_presets.h>
+#ifdef CONFIG_SLOT_BACKEND_XIAOMI
+#include <bootconfig.h>
+#endif
 #include <slot_ops.h>
 #include <slot_probe.h>
 #include <asm/arch-qca-common/smem.h>
@@ -79,10 +83,13 @@ static void format(void)
 	unsigned int i, phys;
 	int len, n;
 
+	bool boot_once = BOOT_ONCE && gslot_n == 2 && !mibib_guard_reboot_required();
+
 	len = snprintf(gjson, sizeof(gjson),
-		       "{\"read_only\":false,\"boot_supported\":%s,\"boot_method\":\"%s\",\"default_supported\":true,\"mode\":\"%s\",\"count\":%u,\"slots\":[",
-		       BOOT_ONCE && gslot_n == 2 ? "true" : "false",
-		       BOOT_ONCE && gslot_n == 2 ? "reset_once" : "none",
+		       "{\"read_only\":false,\"boot_supported\":%s,\"boot_method\":\"%s\",\"default_supported\":%s,\"mode\":\"%s\",\"count\":%u,\"slots\":[",
+		       boot_once ? "true" : "false",
+		       boot_once ? "reset_once" : "none",
+		       gslot_n == 2 ? "true" : "false",
 		       gslot_n == 2 ? "dual" : "single", gslot_n);
 	for (i = 0; i < gslot_n && len > 0 && (size_t)len < sizeof(gjson); i++) {
 		const struct gslot *g = &gslots[i];
@@ -129,10 +136,9 @@ static void slots_handler(enum httpd_uri_handler_status status,
 		answer(response, 405, "{\"error\":\"GET required\"}");
 		return;
 	}
-	if (!gslots_ready) {
+	if (!gslots_ready)
 		scan();
-		format();
-	}
+	format();
 	answer(response, 200, gjson);
 }
 
@@ -177,6 +183,10 @@ static unsigned int checked_target(struct httpd_request *request,
 			want = i;
 	if (slot_count() < 2 || want >= SLOT_N) {
 		answer(response, 400, "{\"status\":\"fail\",\"error\":\"invalid_target\"}");
+		return SLOT_N;
+	}
+	if (mibib_guard_reboot_required()) {
+		answer(response, 409, "{\"status\":\"fail\",\"error\":\"mibib_reboot_required\"}");
 		return SLOT_N;
 	}
 	if (gdefault_locked) {
@@ -226,19 +236,46 @@ static void default_handler(enum httpd_uri_handler_status status,
 		return;
 	}
 	if (request->method == HTTP_GET) {
+		int locked = gdefault_locked || mibib_guard_reboot_required();
+
 		cur = default_name();
 		snprintf(reply, sizeof(reply),
 			 "{\"default\":%s%s%s,\"can_change\":%s,\"locked\":%s,"
 			 "\"default_applies_to\":\"next_boot\",\"auto_web\":false}",
 			 cur ? "\"" : "", cur ? cur : "null", cur ? "\"" : "",
-			 slot_count() == 2 && cur && !gdefault_locked ? "true" : "false",
-			 gdefault_locked ? "true" : "false");
+			 slot_count() == 2 && cur && !locked ? "true" : "false",
+			 locked ? "true" : "false");
 		answer(response, 200, reply);
 		return;
 	}
 	want = checked_target(request, response);
 	if (want >= SLOT_N)
 		return;
+#if defined(CONFIG_SLOT_BACKEND_XIAOMI) && !defined(CONFIG_RAM_TRIAL_BUILD)
+	/*
+	 * Xiaomi boards select slots via env flags, but SBL1 still reads
+	 * 0:BOOTCONFIG / 0:BOOTCONFIG1 and mibib_guard requires both copies to
+	 * be identical with rootfs=0 before switching to a single rootfs.
+	 * Only align rootfs 1 -> 0 when both copies already match; never
+	 * auto-repair differing or corrupt BOOTCONFIG copies.
+	 */
+	if (want == 0) {
+		if (!bootconfig_copies_identical()) {
+			printf("slots: 0:BOOTCONFIG copies differ or invalid; single-rootfs switch remains blocked until repaired via TTL\n");
+		} else if (get_bootconfig_readonly("rootfs") == 1) {
+			ret = set_bootconfig("rootfs", 0);
+			if (ret || !bootconfig_copies_identical() ||
+			    get_bootconfig_readonly("rootfs") != 0) {
+				gdefault_locked = 1;
+				snprintf(reply, sizeof(reply),
+					 "{\"status\":\"partial\",\"error\":\"%s\",\"errno\":%d}",
+					 ret ? "default_not_saved" : "default_not_confirmed", ret);
+				answer(response, 409, reply);
+				return;
+			}
+		}
+	}
+#endif
 	/* From here a failure may have written one copy: lock until reboot. */
 	ret = slot_set_default(want);
 	cur = ret ? NULL : default_name();

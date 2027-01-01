@@ -30,6 +30,7 @@
 #endif
 
 #include <h3c_board_profile.h>
+#include <h3c_ethaddr.h>
 #define RT3_ENV_BOARD_LABEL H3C_BOARD_LABEL
 
 #if defined(CONFIG_CMD_SAVEENV) && defined(CONFIG_CMD_NAND)
@@ -143,12 +144,14 @@ static int writeenv(size_t offset, u_char *buf)
 	u_char *char_ptr;
 
 	blocksize = nand_info[nand_env_device].erasesize;
-	len = min(blocksize, (size_t)CONFIG_ENV_RANGE);
+	if (!blocksize)
+		return 1;
 
 	while (amount_saved < CONFIG_ENV_RANGE && offset < end) {
 		if (nand_block_isbad(&nand_info[nand_env_device], offset)) {
 			offset += blocksize;
 		} else {
+			len = min(blocksize, (size_t)CONFIG_ENV_RANGE - amount_saved);
 			char_ptr = &buf[amount_saved];
 			if (nand_write(&nand_info[nand_env_device],
 				       offset, &len, char_ptr))
@@ -332,6 +335,12 @@ static int rt3_nand_saveenv(void)
 		ret = -EIO;
 		goto out;
 	}
+	if (h3c_env_blob_has_nonpersistent_mac(env_new->data, ENV_SIZE)) {
+		printf("%s: refusing to persist temporary or placeholder MAC to APPSBLENV\n",
+		       RT3_ENV_BOARD_LABEL);
+		ret = -EROFS;
+		goto out;
+	}
 	/* Preserve a byte-exact rollback image before opening the write aperture. */
 	ret = rt3_env_nand_read(nand, offset, old_bytes, size);
 	if (ret)
@@ -412,15 +421,25 @@ int nand_saveenv(void)
 		return 1;
 	}
 
-	if (CONFIG_ENV_RANGE > board_env_size) {
+	if ((loff_t)CONFIG_ENV_RANGE <= (loff_t)ENV_HEADER_SIZE ||
+	    (loff_t)CONFIG_ENV_RANGE > (loff_t)CONFIG_ENV_SIZE ||
+	    (size_t)CONFIG_ENV_RANGE > sizeof(*env_new) ||
+	    (loff_t)CONFIG_ENV_RANGE > board_env_size) {
 		free(env_new);
 		return 1;
 	}
+	memset(env_new, 0, CONFIG_ENV_SIZE);
 
 	ret = env_export(env_new);
 	if (ret) {
 		free(env_new);
 		return ret;
+	}
+	if (h3c_env_blob_has_nonpersistent_mac(env_new->data, ENV_SIZE)) {
+		printf("%s: refusing to persist temporary or placeholder MAC to APPSBLENV\n",
+		       RT3_ENV_BOARD_LABEL);
+		free(env_new);
+		return -EROFS;
 	}
 
 #ifdef CONFIG_ENV_OFFSET_REDUND
@@ -464,13 +483,16 @@ static int readenv(size_t offset, u_char *buf)
 	blocksize = nand_info[nand_env_device].erasesize;
 	if (!blocksize)
 		return 1;
-
-	len = min(blocksize, (size_t)CONFIG_ENV_RANGE);
+	if ((loff_t)CONFIG_ENV_RANGE <= (loff_t)ENV_HEADER_SIZE ||
+	    (loff_t)CONFIG_ENV_RANGE > (loff_t)CONFIG_ENV_SIZE ||
+	    (loff_t)CONFIG_ENV_RANGE > board_env_size)
+		return 1;
 
 	while (amount_loaded < CONFIG_ENV_RANGE && offset < end) {
 		if (nand_block_isbad(&nand_info[nand_env_device], offset)) {
 			offset += blocksize;
 		} else {
+			len = min(blocksize, (size_t)CONFIG_ENV_RANGE - amount_loaded);
 			char_ptr = &buf[amount_loaded];
 			if (nand_read_skip_bad(&nand_info[nand_env_device], offset,
 					       &len, NULL,

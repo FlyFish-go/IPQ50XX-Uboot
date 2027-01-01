@@ -12,7 +12,7 @@
 
 发布构建步骤（路径均由调用者提供）：
 
-1. 用正式 U-Boot dist 的 SHA256SUMS 核对四个 MBN，使用 `pack/make_rules.py --auto DIST --release v0.2.0 --set BB2-R9` 生成规则。含 NX54 的规则另加 `--nx54`，使用 `h3c-nx54.mbn`（v0.3.1-nx54.1）并将 `--release` 改为 `"v0.2.0 (NX30 family), v0.3.1-nx54.1 (NX54)"`。继续保留已审查 NAND hold。
+1. 用正式 U-Boot dist 的 SHA256SUMS 核对四个 MBN，使用 `pack/make_rules.py --auto DIST --release v0.2.0 --set BB2-R9` 生成规则。含 NX54 的规则另加 `--nx54`，使用 `h3c-nx54.mbn`（v0.3.1-nx54.1）并将 `--release` 改为 `"v0.2.0 (NX30 family), v0.3.1-nx54.1 (NX54)"`。公开规则集使用默认的 `nand_profiles.generated.json`，保留型号别名。生成器自动暂停 a1a5 和 e521，封包时逐项核对 R9 的 NAND、ECC 和候选范围。新版本同时传入 `prepare_release.py` 的 `--rule-set`、`--nx30-uboot` 和 `--nx54-uboot`，镜像内的版本号必须一致。
 2. 对 ARM 程序执行交叉工具链的 `strip --strip-all`，保留程序代码；以 `build/build_bridge.py --public-plan` 构建五款。该方式复制原压缩块，重建小型 SquashFS 的元数据，不重新压缩任何原厂文件。
 3. 运行 `check_image.py`、`tests/audit_public.py`、JS/Python 与浏览器测试。独立审计必须核对全部原厂/自有文件、每个原厂压缩块的 COPY 来源、全部字面量，并扫描原始及解码公开资产。
 4. 用 `web/prepare_release.py --builds BUILDS --rules RULES --out RELEASE` 只复制白名单，人工复核审计后更新这个目录及 SHA256SUMS。`RULES` 需要 `rules{,-nx54}.{txt,bbpack}`。

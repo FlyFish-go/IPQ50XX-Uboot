@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'tools/fwunpack/**'
+      - 'tools/bootbridge2/**'
+      - 'tools/shellinstall/**'
       - 'site/**'
       - 'u-boot-2016/**'
       - 'build-release.sh'
@@ -14,6 +16,8 @@ on:
   pull_request:
     paths:
       - 'tools/fwunpack/**'
+      - 'tools/bootbridge2/**'
+      - 'tools/shellinstall/**'
       - 'site/**'
       - 'u-boot-2016/**'
       - 'build-release.sh'
@@ -49,12 +53,14 @@ jobs:
       - run: python3 -I tools/fwunpack/tests/validator.py
       - run: pip install -r site/requirements.txt
       - run: python3 site/build.py
+      - run: python3 site/test_site.py
       - name: Browser test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/fwunpack-deps" --no-package-lock --ignore-scripts playwright@1.64.1
           "$RUNNER_TEMP/fwunpack-deps/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/fwunpack-deps/node_modules" >> "$GITHUB_ENV"
       - run: node tools/fwunpack/tests/e2e.cjs
+      - run: node tools/bootbridge2/web/tests/test_web_ui.js site/dist/bootbridge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -73,13 +79,20 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gcc libssl-dev device-tree-compiler
+      - run: sudo apt-get update && sudo apt-get install -y gcc libssl-dev device-tree-compiler xxd
       - name: Release-tool self-tests
         run: |
           python3 -I release-tools/test_dtbtools.py
           python3 -I release-tools/test_mkramuimg.py
           python3 -I release-tools/test_reference_match.py
           python3 -I tools/bootbridge2/pack/test_make_rules.py
+      - name: Check system installer and rescue web assets
+        run: |
+          make -C tools/shellinstall ARM_CC=gcc out/arm/ipqi
+          make -C tools/shellinstall test-sim
+          node --check tools/bootbridge2/web/site/assets/app.js
+          (cd tools/bootbridge2 && make out/test_rules_guard && out/test_rules_guard)
+          BB_PUBLIC_RELEASE="$(cd site && python3 -c 'import bootbridge; print(bootbridge.release_dir())')" python3 tools/bootbridge2/web/tests/test_release.py
       - name: U-Boot host tests
         run: u-boot-2016/test/run_hosttests.sh
 

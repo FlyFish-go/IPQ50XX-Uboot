@@ -17,7 +17,7 @@ assert "eth1addr" not in src and "ART" not in src and "qpic" not in src.lower()
 assert "raw" not in src.lower()
 lines = [
     "#include <stddef.h>", "#include <errno.h>", "typedef unsigned char uchar;",
-    parser,
+    "#include <h3c_ethaddr.h>", parser,
     "#include <stdio.h>", "#include <string.h>",
     "static int check(const char *s, size_t n, int expected) {",
     "    unsigned char mac[6];",
@@ -33,6 +33,8 @@ lines = [
     '    failed |= check("02:11:22:33:44:5g", 17, 1);',
     '    failed |= check("02-11-22-33-44-55", 17, 1);',
     '    failed |= check("02:11:22:33:44:55", 16, 1);',
+    '    failed |= check("02:4e:58:30:00:01", 17, 1);',
+    '    failed |= check("00:11:22:33:44:55", 17, 1);',
     "    return failed;", "}"
 ]
 c_test = "\n".join(lines) + "\n"
@@ -40,6 +42,6 @@ with tempfile.TemporaryDirectory() as d:
     c = pathlib.Path(d) / "test.c"
     exe = pathlib.Path(d) / "test"
     c.write_text(c_test)
-    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", str(root / "include"), str(c), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 print("PASS: production parser accepts only strict valid unicast base MACs; setter is ethaddr/APPSBLENV-scoped")

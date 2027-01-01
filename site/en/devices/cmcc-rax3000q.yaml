@@ -28,7 +28,7 @@ not_tested:
 - MAC location in ART (the test unit has empty space at the start of ART, so U-Boot uses the default MAC, as stock U-Boot does)
 warnings:
 - Before flashing U-Boot, use the rescue page "Flash Backup" to save all partitions.
-- The test unit has no MAC at the start of ART, so the rescue page does not offer an entry for writing ART.
+- The test unit has no MAC at the start of ART. Builds with an environment-only MAC page change U-Boot ethaddr. Keep a backup of APPSBLENV.
 slots:
   note: Stock uses BOOTCONFIG to select the rootfs slot (measured on the test unit).
 shell:

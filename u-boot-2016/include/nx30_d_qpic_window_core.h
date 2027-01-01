@@ -38,20 +38,45 @@ static inline int nx30_d_qpic_extent_allowed(nx30_d_core_u64 offset,
         || (offset==0x00440000ULL && size==0x00040000ULL)
         || (offset==0x00500000ULL && size==0x00140000ULL)
         || (offset==0x00080000ULL && size==0x00080000ULL)
+        || (offset==0x05900000ULL && size==0x00600000ULL)
+        || (offset==0x05f00000ULL && size==0x00600000ULL)
+        || (offset==0x06500000ULL && size==0x00100000ULL)
+        || (offset==0x06600000ULL && size==0x01700000ULL)
 #endif
         ;
+}
+/* XL single rootfs (0x00900000..0x07d00000) spans the OEM data area and is
+ * only accepted when the caller has verified a live XL rootfs layout. */
+static inline int nx30_d_qpic_xl_extent(nx30_d_core_u64 offset,
+                                        nx30_d_core_u64 size)
+{
+#ifdef CONFIG_TARGET_IPQ5018_H3C_HW_D
+ return offset==0x00900000ULL && size==0x07400000ULL;
+#else
+ (void)offset; (void)size;
+ return 0;
+#endif
+}
+static inline int nx30_d_qpic_window_core_open_ex(
+ struct nx30_d_qpic_window_core *w, const void *mtd, int profile_valid,
+ int xl_rootfs_valid, unsigned int ecc_bits,
+ nx30_d_core_u64 offset, nx30_d_core_u64 size)
+{
+ int ok = nx30_d_qpic_extent_allowed(offset,size) ||
+          (xl_rootfs_valid && nx30_d_qpic_xl_extent(offset,size));
+ if (!w || w->open || !mtd || !profile_valid ||
+     !nx30_d_qpic_ecc_supported(ecc_bits) || !ok ||
+     offset>(nx30_d_core_u64)-1-size) return -1;
+ w->mtd=mtd; w->start=offset; w->end=offset+size; w->ecc_bits=ecc_bits;
+ w->open=1;
+ return 0;
 }
 static inline int nx30_d_qpic_window_core_open(
  struct nx30_d_qpic_window_core *w, const void *mtd, int profile_valid,
  unsigned int ecc_bits, nx30_d_core_u64 offset, nx30_d_core_u64 size)
 {
- if (!w || w->open || !mtd || !profile_valid ||
-     !nx30_d_qpic_ecc_supported(ecc_bits) ||
-     !nx30_d_qpic_extent_allowed(offset,size) ||
-     offset>(nx30_d_core_u64)-1-size) return -1;
- w->mtd=mtd; w->start=offset; w->end=offset+size; w->ecc_bits=ecc_bits;
- w->open=1;
- return 0;
+ return nx30_d_qpic_window_core_open_ex(w,mtd,profile_valid,0,ecc_bits,
+                                        offset,size);
 }
 static inline void nx30_d_qpic_window_core_close(
  struct nx30_d_qpic_window_core *w)

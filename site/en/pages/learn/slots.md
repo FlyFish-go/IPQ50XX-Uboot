@@ -11,7 +11,7 @@ Many IPQ50xx routers ship with two system slots: an upgrade writes to the other 
 
 - If stock is dual-system, follow the stock logic. The flags U-Boot reads and writes are exactly the same as stock, so the stock firmware's own upgrade and OpenWrt's `sysupgrade` keep working.
 - If stock is single-system, keep it single-system. We do not change the partition table to force in a second system that would conflict with stock firmware.
-- The large partition is optional. Dual-system models can merge the two slots into one large partition to give third-party firmware more space. This is enabled only on models verified on real hardware (currently H3C).
+- On models with a built-in Big or XL preset, back up MIBIB, both BOOTCONFIG copies and all rootfs partitions first. Select the preset to validate it. If you confirm a switch to physical slot 1, it stays the default even if you cancel the table update. After updating, reboot into rescue and flash compatible firmware. Changing the layout does not move the old systems.
 
 ## Common switching methods
 

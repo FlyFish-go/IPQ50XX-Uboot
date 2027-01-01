@@ -256,6 +256,23 @@ void bb_rules_free(struct bb_rules *r)
 	r->ncand = 0;
 }
 
+/* HW-A shares layout=nx30, route=mp03.1 and machid=0x08040001 with NX54-EU
+ * (issue #6). Enforce the reviewed NX30-family productnames even when an older
+ * rule set (such as BB2-R5..BB2-R9) omits product= on board A. */
+static int board_a_product_ok(const struct bb_facts *f)
+{
+	static const char *const allowed[] = {
+		"NX30", "NX30_2i5x", "RX3000", "RT3000", "RC3000", "RW3000", "RW3010",
+	};
+
+	if (!f || !f->env_crc_ok || !f->productname[0])
+		return 0;
+	for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++)
+		if (!strcasecmp(f->productname, allowed[i]))
+			return 1;
+	return 0;
+}
+
 /* Collect the distinct names of all matching `kind` rules. */
 static unsigned match_kind(const struct bb_rules *r, const struct bb_facts *f, const char *kind,
 			   char names[][64], unsigned max)
@@ -270,6 +287,8 @@ static unsigned match_kind(const struct bb_rules *r, const struct bb_facts *f, c
 		int n = tokenize(line, tok), ok = 1, dup = 0;
 
 		if (n < 3 || strcmp(tok[0], kind))
+			continue;
+		if (!strcmp(kind, "board") && !strcmp(tok[1], "A") && !board_a_product_ok(f))
 			continue;
 		for (int i = 2; i < n && ok; i++)
 			if (strncmp(tok[i], "ecc_evidence=", 13)) ok = match_cond(f, tok[i]);
@@ -351,13 +370,30 @@ void bb_rules_decide(const struct bb_rules *r, const struct bb_facts *f, struct 
 int bb_rules_recheck(const struct bb_facts *first, const struct bb_decision *a,
                      const struct bb_facts *second, const struct bb_decision *b)
 {
- if (!first || !second || !a || !b || a->code!=BB_DEC_OK || b->code!=BB_DEC_OK)
-  return 0;
- if (a->experimental != b->experimental) return 0;
- if (!a->experimental) return 1;
- return first->evidence.ok && second->evidence.ok && first->nand_mfr==second->nand_mfr &&
-  first->nand_chip==second->nand_chip && first->mtd_ecc_strength==second->mtd_ecc_strength &&
-  first->mtd_oob==second->mtd_oob && first->nand_oob==second->nand_oob;
+	if (!first || !second || !a || !b || a->code != BB_DEC_OK || b->code != BB_DEC_OK ||
+	    !a->cand || !b->cand)
+		return 0;
+	if (strcmp(a->board, b->board) || strcmp(a->nand, b->nand) ||
+	    strcmp(a->cand->id, b->cand->id) || strcmp(b->cand->board, b->board))
+		return 0;
+	if (!strcmp(b->board, "A") &&
+	    (!board_a_product_ok(first) || !board_a_product_ok(second) ||
+	     strcasecmp(first->productname, second->productname)))
+		return 0;
+	if (!strcmp(b->board, "NX54") &&
+	    (!first->env_crc_ok || !second->env_crc_ok ||
+	     strcasecmp(first->productname, "NX54") || strcasecmp(second->productname, "NX54")))
+		return 0;
+	if (a->experimental != b->experimental)
+		return 0;
+	if (!a->experimental)
+		return 1;
+	return first->evidence.ok && second->evidence.ok &&
+	       first->nand_mfr == second->nand_mfr &&
+	       first->nand_chip == second->nand_chip &&
+	       first->mtd_ecc_strength == second->mtd_ecc_strength &&
+	       first->mtd_oob == second->mtd_oob &&
+	       first->nand_oob == second->nand_oob;
 }
 
 const char *bb_decide_str(enum bb_decide c)

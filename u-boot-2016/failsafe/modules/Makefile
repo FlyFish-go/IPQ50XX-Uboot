@@ -30,7 +30,7 @@ obj-$(CONFIG_H3C_NAND_ECC_COMPAT) += nor_nand_autoecc.o nor_nand_autoecc_core.o
 obj-$(CONFIG_H3C_IPQ5018_COMMON) += boot_default_rt3000_b.o boot_default_rt3000_b_core.o
 obj-y += upgrade.o
 obj-y += webterm.o
-ifneq ($(filter y,$(CONFIG_TARGET_IPQ5018_H3C_RT3000_B) $(CONFIG_TARGET_IPQ5018_H3C_HW_D)),)
+ifneq ($(filter y,$(CONFIG_TARGET_IPQ5018_H3C_RT3000_B) $(CONFIG_TARGET_IPQ5018_H3C_HW_D) $(CONFIG_FAILSAFE_MAC_ENV_ONLY)),)
 obj-$(CONFIG_FAILSAFE_MAC_MANAGEMENT) += mac_rt3000_b.o
 else ifeq ($(CONFIG_TARGET_IPQ5018_H3C_HW_A),y)
 obj-$(CONFIG_FAILSAFE_MAC_MANAGEMENT) += mac_h3c_hw_a.o

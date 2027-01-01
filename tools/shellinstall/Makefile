@@ -4,7 +4,9 @@
 # mkpkg.py then appends the U-Boot images.
 ARM_CC ?= arm-openwrt-linux-muslgnueabi-gcc
 A64_CC ?= aarch64-openwrt-linux-musl-gcc
+HOST_CC ?= gcc
 CFLAGS := -Os -static -s -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror
+HOST_CFLAGS := -Os -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror
 BB2 := ../bootbridge2/runtime
 SRC := src/ipqi_main.c src/ipqi_flash.c src/profile.c src/payload.c \
        $(BB2)/flash.c $(BB2)/flash_mtd.c $(BB2)/bootconfig.c $(BB2)/backup.c $(BB2)/sha256.c
@@ -24,7 +26,14 @@ $(OUT)/aarch64/ipqi: $(SRC) $(wildcard src/*.h $(BB2)/*.h) $(OUT)/www_index.h
 	@mkdir -p $(OUT)/aarch64
 	$(A64_CC) $(CFLAGS) -I$(OUT) -o $@ $(SRC)
 
+$(OUT)/host/ipqi: $(SRC) $(wildcard src/*.h $(BB2)/*.h) $(OUT)/www_index.h
+	@mkdir -p $(OUT)/host
+	$(HOST_CC) $(HOST_CFLAGS) -I$(OUT) -o $@ $(SRC)
+
+test-sim: $(OUT)/host/ipqi
+	python3 -I tests/test_ipqi_sim.py --bin $(OUT)/host/ipqi
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean
+.PHONY: all clean test-sim

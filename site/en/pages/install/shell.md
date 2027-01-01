@@ -1,6 +1,6 @@
 ---
 title: In-system install (Telnet / SSH)
-description: Install U-Boot from the system the router is running, without opening the case. Test build shellinstall-test.6 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M and CUCC VS010.
+description: Install U-Boot from the system the router is running, without opening the case. v0.4.1 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M, CUCC VS010 and China Telecom CMLYQ706X.
 ---
 
 # In-system install (Telnet / SSH)
@@ -9,7 +9,7 @@ No need to open the case or use TTL: run our installer on the system the router 
 
 **Requirement: you can already log in to the router as root over SSH or Telnet.** The stock system and third-party firmware such as OpenWrt both work, including units with a modified (big-partition) partition table. This site does not cover how to enable SSH or Telnet; use your model's community method. Only the RG-MA3063 method is [described below](#ma3063-stock-shell).
 
-Current test build: [shellinstall-test.6](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6). In this build the U-Boot rescue page adds a "boot once" button on dual-system models other than the Xiaomi CR8806; see [switch systems](/use/firmware#switch-systems).
+Current version: [v0.4.1](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1).
 
 ## Supported models { #models }
 
@@ -25,17 +25,17 @@ The installer recognises the model by the board ID in the CDT on flash and by th
 | [Xiaomi CR8806](/devices/xiaomi-cr8806) | `0x08040000` | Same |
 | [TCL T30 Pro (1A, 1.5A)](/devices/tcl-t30-pro) | `0x08040000` | Same |
 | [Lingyan LYW-30M](/devices/lyw-30m), and the same-board CUCC VS010 (MP03.3) | `0x08040002` | Same |
-| CUCC VS010, China Telecom CMLYQ706X (MP02.1) | `0x08040000` | Same; this U-Boot has only run on one user's 706X, we have not verified it on real hardware |
+| [CUCC VS010, China Telecom CMLYQ706X (MP02.1)](/devices/cucc-vs010) | `0x08040000` | Excludes VS010 MAX |
 
 **CUCC VS010 MAX is not supported.** Its board ID and partition table are the same as the LYW-30M's. On its stock system the installer recognises it and refuses; on third-party firmware it cannot tell it apart and treats it as an LYW-30M. Do not run the installer on a MAX.
 
 ## Install steps { #install }
 
 1. Log in to the router as root over SSH or Telnet.
-2. Open the [shellinstall-test.6 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6), pick the file for your system, copy **the whole content**, paste it into the command line and press Enter:
+2. Open the [v0.4.1 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1), pick the file for your system, copy **the whole content**, paste it into the command line and press Enter:
    - Stock systems: `command.txt`. It is several dozen lines, but it is one command.
-   - OpenWrt-style systems (no `base64` command): `command-openwrt.txt`. Each line is one download address; if the first fails, use the next.
-3. The command first tries to download the package from GitHub and Gitee. If the router has no internet access, it asks you to open an upload page: download `ipqi-shellinstall-test.6.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://<router address>:8088/`.
+   - On OpenWrt or systems without `base64`, use `command-openwrt.txt`.
+3. The command first tries to download the package from GitHub. If the router has no internet access, it asks you to open an upload page: download `ipqi-v0.4.1.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://<router address>:8088/`.
 4. On the install page: read the checks → create the backup and download it → write → reboot.
 
 The backup holds this unit's calibration data and MACs. Keep it to yourself; do not upload it anywhere. Whether it works or not, please [tell us the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).

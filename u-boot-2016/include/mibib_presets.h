@@ -22,7 +22,9 @@ enum mibib_preset {
 #define MIBIB_PROFILE_CR8806 6
 #define MIBIB_PROFILE_ZN_M2 7
 #define MIBIB_PROFILE_RAX3000Q 8
-#define MIBIB_PROFILE_VS010 9
+#define MIBIB_PROFILE_LYW_30M 9
+#define MIBIB_PROFILE_TCL_T30_PRO 10
+#define MIBIB_PROFILE_VS010 11
 
 struct mibib_preset_part {
 	char name[16];
@@ -43,6 +45,11 @@ int mibib_nand_check(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 		    rt3_mibib_u32 nand_blocks);
 int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 			   const rt3_mibib_u8 *live, rt3_mibib_u32 nand_blocks);
+int mibib_live_matches_parts(const struct mibib_preset_part *parts,
+			     unsigned int count, const rt3_mibib_u8 *live,
+			     rt3_mibib_u32 nand_blocks);
+int mibib_live_matches_profile(unsigned int profile, const rt3_mibib_u8 *live,
+			       rt3_mibib_u32 nand_blocks);
 
 struct httpd_instance;
 void mibib_preset_register(struct httpd_instance *inst);

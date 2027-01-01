@@ -1,0 +1,44 @@
+vendor: CUCC / China Telecom
+name: VS010 / CMLYQ706X (MP02.1)
+aliases: [CMLYQ706X, 706X, China Telecom CMLYQ706X, Aifeixun CMLYQ706X, China Unicom VS010 (MP02.1), CUCC VS010, AP-MP02.1, AX3000_Q03]
+family: CUCC VS010 / China Telecom CMLYQ706X (MP02.1)
+summary: "For AP-MP02.1 only (board ID `0x8040000`)."
+brief: "MP02.1 · 0x8040000"
+hardware:
+- label: Board class
+  value: "AP-MP02.1, machid `0x8040000` (different from the MP03.3 LYW-30M / VS010 `0x8040002`)"
+- label: Flash
+  value: "128 MiB SPI NAND (good unit backup from [#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2) had F50D1G41LB, 2K+64B; ECC detected automatically by U-Boot)"
+- label: Network
+  value: "GE port (internal PHY 7) + QCA8337 switch (reset GPIO26, MDIO GPIO36/37)"
+- label: Serial console
+  value: "GPIO28/29 (different from the MP03.3 LYW-30M GPIO20/21)"
+- label: Buttons
+  value: "Reset GPIO32, WPS / Mesh GPIO34 (active low)"
+- label: LEDs
+  value: "Power LED GPIO31, Mesh / system LED GPIO33 (active high)"
+warnings:
+  - "Do not use this image on [LYW-30M](/devices/lyw-30m) (MP03.3, `0x8040002`) or VS010 MAX."
+slots:
+  note: "BOOTCONFIG dual system. Its partition table (MIBIB) is identical to the MP03.3 LYW-30M; only the CDT board ID (`0x8040000` here vs `0x8040002` on LYW-30M) separates them."
+shell:
+  open: true
+  access: "Requires root access over SSH or Telnet."
+ttl:
+  pins: GPIO28/29
+  port: Stock LAN port
+notes:
+  prepare: "Check the board ID in stock firmware or over TTL."
+  ramboot: "Stop if bootm fails."
+recovery:
+- "The whole-flash backup made before writing is the only way back. Note that a plain dump without OOB cannot be written straight back to SPI NAND with a flash programmer; programmer recovery requires a raw image with OOB/ECC."
+- "If the bootloader is damaged or the LYW-30M build was flashed by mistake, contact the maintainer in QQ group 1131957442 or on [#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2) first."
+links:
+- text: IPQ50XX-Uboot repository
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot
+- text: "CMLYQ706X #2"
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2
+- text: In-system install test build v0.4.1
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1
+- text: Submit the trial report
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml

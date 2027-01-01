@@ -144,6 +144,13 @@ static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 	if (buffer_size / 2 != mtd->writesize)
 		return -EINVAL;
 
+#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
+	if (rt3_flash_reboot_required()) {
+		printf("NAND writes blocked after partition table change; reboot first\n");
+		return -EROFS;
+	}
+#endif
+
 	/* Refuse the whole partition if any erase block is bad or unreadable. */
 	for (pos = offset; pos < offset + size; pos += mtd->erasesize) {
 		ret = mtd_block_isbad(mtd, (loff_t)pos);
@@ -186,6 +193,10 @@ static int rt3_named_nand_write_partition(struct mtd_info *mtd,
 		erase.mtd = mtd;
 		erase.addr = (loff_t)pos;
 		erase.len = mtd->erasesize;
+#ifdef CONFIG_H3C_FLASHRW_NAMED_NAND
+		if (!strcmp(name, "0:MIBIB"))
+			rt3_flash_require_reboot();
+#endif
 		ret = mtd_erase(mtd, &erase);
 		if (ret) {
 			printf("NAND erase failed for %s at 0x%llx: %d\n",

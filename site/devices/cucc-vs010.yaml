@@ -1,0 +1,42 @@
+id: cucc-vs010
+order: 53
+vendor: 联通 / 电信
+name: VS010 / CMLYQ706X（MP02.1）
+aliases: [CMLYQ706X, 706X, 电信 CMLYQ706X, 爱飞迅 CMLYQ706X, 联通 VS010（MP02.1）, CUCC VS010, AP-MP02.1, AX3000_Q03]
+soc: IPQ5018
+status: untested
+family: 联通 VS010 / 电信 CMLYQ706X（MP02.1）
+summary: "仅适用于 AP-MP02.1（板号 `0x8040000`）。"
+brief: "MP02.1 · 0x8040000"
+artifact: ipq5018_cucc_vs010
+hardware:
+  - { label: 主板分类, value: "AP-MP02.1，machid `0x8040000`（与 MP03.3 版 LYW-30M / VS010 的 `0x8040002` 不同）" }
+  - { label: 闪存, value: "128 MiB SPI NAND（[#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2) 用户提供的好机备份为 F50D1G41LB，2K+64B；ECC 由 U-Boot 自动识别）" }
+  - { label: 网络, value: "GE 口（内部 PHY 7）+ QCA8337 交换芯片（复位 GPIO26，MDIO GPIO36/37）" }
+  - { label: 串口, value: "GPIO28/29（与 MP03.3 版 LYW-30M 的 GPIO20/21 不同）" }
+  - { label: 按键, value: "Reset GPIO32、WPS / Mesh GPIO34（低有效）" }
+  - { label: LED, value: "电源灯 GPIO31、Mesh / 系统灯 GPIO33（高有效）" }
+warnings:
+  - "勿用于 [LYW-30M](/devices/lyw-30m)（MP03.3，`0x8040002`）或 VS010 MAX。"
+slots:
+  mechanism: bootconfig
+  note: "BOOTCONFIG 双系统。分区表（MIBIB）与 MP03.3 版 LYW-30M 相同，仅靠 CDT 板级 ID（本页 `0x8040000` 对 LYW-30M `0x8040002`）区分。"
+install:
+  method: ttl
+shell:
+  open: true
+  access: "需通过 SSH 或 Telnet 以 root 登录。"
+ttl:
+  pins: GPIO28/29
+  port: 原厂的 LAN 口
+notes:
+  prepare: "用原厂系统或 TTL 核对板号。"
+  ramboot: "若 bootm 无法启动，请停止操作。"
+recovery:
+  - "写入前的整片闪存备份是唯一的退路。注意不带 OOB 的纯数据备份不能直接用编程器写回 SPI NAND，编程器恢复需要带 OOB/ECC 的 raw 镜像。"
+  - "启动程序损坏或误刷了 LYW-30M 构建时，先到 QQ 群 1131957442 或 [#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2) 联系维护者。"
+links:
+  - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
+  - { text: "Issue #2（CMLYQ706X 误刷排查与仅证实启动记录）", url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2" }
+  - { text: 系统内安装测试版 v0.4.1, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1" }
+  - { text: 提交试跑报告, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml" }

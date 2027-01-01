@@ -87,6 +87,17 @@ function makeContext(info) {
     assert.deepStrictEqual(env.posts, ['02:11:22:33:44:66']);
     assert.strictEqual(env.current.macs[0], '02:11:22:33:44:66');
 
+    const empty = makeContext({...info, available:false, macs:[]});
+    await empty.manager.init(); await empty.manager.refresh();
+    empty.ids.mac_modify_btn.listeners.click();
+    const missing = empty.ids.mac_table_body.children[0].children[1].children[0];
+    assert(missing.inputs.every(input => input.value === ''));
+    await empty.manager.save();
+    assert.deepStrictEqual(empty.posts, []);
+    missing.inputs.forEach((input,i) => input.value = info.macs[0].split(':')[i]);
+    await empty.manager.save();
+    assert.deepStrictEqual(empty.posts, info.macs);
+
     const readonly = makeContext({...info, writable:false});
     await readonly.manager.init(); await readonly.manager.refresh();
     assert.strictEqual(readonly.ids.mac_modify_btn.disabled, true);

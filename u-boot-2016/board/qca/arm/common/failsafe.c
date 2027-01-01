@@ -1126,7 +1126,8 @@ static int failsafe_ubi_install(const char *part, ulong data_addr, ulong data_si
  */
 int failsafe_write_firmware_xiaomi(ulong data_addr, ulong data_size)
 {
-	unsigned int slot = 1 - xiaomi_slot_select();
+	bool dual = smem_part_exists("rootfs_1");
+	unsigned int slot = dual ? 1 - xiaomi_slot_select() : 0;
 	char *part = slot ? "rootfs_1" : "rootfs";
 	int ret;
 
@@ -1146,7 +1147,7 @@ int failsafe_write_firmware_xiaomi(ulong data_addr, ulong data_size)
 	ret = failsafe_ubi_install(part, data_addr, data_size);
 	if (ret)
 		return ret;
-	ADD_CMD_TO_LIST("xiaomi_slot ota %u", slot);
+	ADD_CMD_TO_LIST(dual ? "xiaomi_slot ota %u" : "xiaomi_slot select %u", slot);
 	return failsafe_run_command_list();
 }
 #endif
@@ -1199,6 +1200,8 @@ struct oemdata_io {
 	const uint8_t *img;
 	uint8_t *want, *got;
 	int verify;
+	int bad_err;
+	int io_err;
 	u32 crc;
 };
 
@@ -1208,6 +1211,7 @@ static int oemdata_resolve(const struct oemdata_part *p, struct oemdata_window *
 	struct oemdata_smem named = { 0 }, root = { 0 };
 	u32 off, size;
 
+	rt3_layout_invalidate_cache();
 	if (rt3_layout_read(&lay) || lay.mode == RT3_LAYOUT_UNSUPPORTED)
 		return OEMDATA_EXDEV;
 	if (!getpart_offset_size((char *)p->name, &off, &size)) {
@@ -1231,21 +1235,33 @@ static void oemdata_fail(const char *what, const char *name, int err)
 	printf("OEM data %s: %s (%d)\n", name, what, err);
 }
 
-static uint64_t oemdata_good_bytes(const struct oemdata_part *p)
+static int oemdata_good_bytes(const struct oemdata_part *p, uint64_t *good_out)
 {
 	struct mtd_info *mtd = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
 	uint64_t pos, good = 0;
 
-	for (pos = p->off; pos < p->off + p->size; pos += mtd->erasesize)
-		if (!nand_block_isbad(mtd, pos))
+	if (!p || !good_out || !mtd->erasesize ||
+	    p->off > mtd->size || p->size > mtd->size - p->off ||
+	    (p->off % mtd->erasesize) || (p->size % mtd->erasesize))
+		return -EINVAL;
+	for (pos = p->off; pos < p->off + p->size; pos += mtd->erasesize) {
+		int bad = nand_block_isbad(mtd, (loff_t)pos);
+
+		if (bad < 0)
+			return bad;
+		if (!bad)
 			good += mtd->erasesize;
-	return good;
+	}
+	*good_out = good;
+	return 0;
 }
 
 int failsafe_validate_oemdata(const char *filename, const void *data, ulong size)
 {
 	const struct oemdata_part *p = oemdata_find(filename);
 	struct oemdata_window w;
+	uint64_t good = 0;
+	int ret;
 
 	memset(&oemdata_pending, 0, sizeof(oemdata_pending));
 	RETURN_IF_NAND_FLASH_NOT_FOUND;
@@ -1257,10 +1273,19 @@ int failsafe_validate_oemdata(const char *filename, const void *data, ulong size
 		handle_file_too_big("OEM data", size, p->name, p->size);
 		return RET_FILE_TOO_BIG;
 	}
-	if (!oemdata_size_ok(p, size, oemdata_good_bytes(p))) {
+	ret = oemdata_good_bytes(p, &good);
+	if (ret) {
+		oemdata_fail("failed to check bad blocks", p->name, ret);
+		return RET_FAILURE;
+	}
+	if (!oemdata_size_ok(p, size, good)) {
 		/* the whole extent is erased: a short file would lose the rest */
 		oemdata_fail("the file is not a whole-partition backup", p->name, -EINVAL);
 		return RET_FAILURE;
+	}
+	if (size > good) {
+		handle_file_too_big("OEM data", size, p->name, good);
+		return RET_FILE_TOO_BIG;
 	}
 	if (rt3_flash_reboot_required()) {
 		oemdata_fail("the partition table changed, reboot first", p->name, -EAGAIN);
@@ -1290,8 +1315,17 @@ void failsafe_oemdata_preview(char *out, size_t n, const char *md5, ulong size)
 static int oemdata_isbad(void *c, uint32_t blk)
 {
 	struct oemdata_io *io = c;
+	int bad;
 
-	return nand_block_isbad(io->mtd, (loff_t)io->base + (loff_t)blk * io->mtd->erasesize);
+	if (io->bad_err)
+		return 1;
+	bad = nand_block_isbad(io->mtd,
+			       (loff_t)io->base + (loff_t)blk * io->mtd->erasesize);
+	if (bad < 0) {
+		io->bad_err = bad;
+		return 1;
+	}
+	return bad;
 }
 
 static int oemdata_emit(void *c, uint64_t phys, size_t off, uint32_t n, int write)
@@ -1301,6 +1335,8 @@ static int oemdata_emit(void *c, uint64_t phys, size_t off, uint32_t n, int writ
 	loff_t pos = (loff_t)io->base + (loff_t)phys;
 	int ret;
 
+	if (io->bad_err)
+		return io->bad_err;
 	if (write) {
 		memset(io->want, 0xff, ws);
 		memcpy(io->want, io->img + off, n);
@@ -1309,18 +1345,28 @@ static int oemdata_emit(void *c, uint64_t phys, size_t off, uint32_t n, int writ
 		if (!write)
 			return 0;
 		ret = mtd_write(io->mtd, pos, ws, &rl, io->want);
-		return ret ? ret : (rl == ws ? 0 : -EIO);
+		ret = ret ? ret : (rl == ws ? 0 : -EIO);
+		if (ret)
+			io->io_err = ret;
+		return ret;
 	}
 	ret = mtd_read(io->mtd, pos, ws, &rl, io->got);
-	if (ret && ret != -EUCLEAN)
+	if (ret && ret != -EUCLEAN) {
+		io->io_err = ret;
 		return ret;
-	if (rl != ws)
+	}
+	if (rl != ws) {
+		io->io_err = -EIO;
 		return -EIO;
+	}
 	if (write) {
-		if (memcmp(io->want, io->got, ws))
+		if (memcmp(io->want, io->got, ws)) {
+			io->io_err = -EBADMSG;
 			return -EBADMSG;
+		}
 		io->crc = crc32(io->crc, io->got, ws);
 	} else if (!ubi_trimffs_all_ff(io->got, ws)) {
+		io->io_err = -EBADMSG;
 		return -EBADMSG;
 	}
 	return 0;
@@ -1349,6 +1395,12 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	}
 	oemdata_pending.valid = 0;
 	RETURN_IF_NAND_FLASH_NOT_FOUND;
+	if (!mtd->erasesize || !mtd->writesize ||
+	    p->off > mtd->size || p->size > mtd->size - p->off ||
+	    (p->off % mtd->erasesize) || (p->size % mtd->erasesize)) {
+		oemdata_fail("invalid NAND geometry", p->name, -EINVAL);
+		return RET_FAILURE;
+	}
 	if (rt3_flash_reboot_required() || oemdata_resolve(p, &w)) {
 		handle_part_not_found(p->name);
 		return RET_PART_NOT_FOUND;
@@ -1361,6 +1413,10 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	ret = ubi_trimffs_plan(io.img, data_size, mtd->writesize, mtd->erasesize,
 			       p->size / mtd->erasesize, oemdata_isbad, &io,
 			       oemdata_noop, &io, &st);
+	if (io.bad_err) {
+		oemdata_fail("failed to check bad blocks, nothing was erased", p->name, io.bad_err);
+		return RET_FAILURE;
+	}
 	if (ret == UBI_TRIMFFS_ENOSPC) {
 		handle_file_too_big("OEM data", data_size, p->name,
 				    (unsigned long long)st.blocks_good * mtd->erasesize);
@@ -1368,15 +1424,21 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	}
 	if (ret)
 		return RET_FAILURE;
+	if (!oemdata_size_ok(p, data_size, (uint64_t)st.blocks_good * mtd->erasesize)) {
+		oemdata_fail("the file is not a whole-partition backup", p->name, -EINVAL);
+		return RET_FAILURE;
+	}
 	io.want = malloc(mtd->writesize);
 	io.got = malloc(mtd->writesize);
 	if (!io.want || !io.got) {
-		ret = -ENOMEM;
+		oemdata_fail("out of memory", p->name, -ENOMEM);
+		ret = RET_FAILURE;
 		goto out;
 	}
-	printf("OEM data %s: window %s, %u pages written, %u all-0xff pages kept erased\n",
-	       p->name, w.name, st.pages_written, st.pages_skipped);
-	ret = rt3_named_nand_write_window_open(mtd, w.name, w.off, w.size);
+	printf("OEM data %s: window %s (0x%llx+0x%llx%s), %u pages written, %u all-0xff pages kept erased\n",
+	       p->name, w.name, (unsigned long long)w.off, (unsigned long long)w.size,
+	       w.xl ? ", XL" : "", st.pages_written, st.pages_skipped);
+	ret = rt3_oemdata_write_window_open(mtd, w.name, w.off, w.size);
 	if (ret) {
 		oemdata_fail("write window refused, nothing was erased", p->name, ret);
 		ret = RET_FAILURE;
@@ -1385,8 +1447,15 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	opened = 1;
 	for (pos = p->off; pos < p->off + p->size; pos += mtd->erasesize) {
 		struct erase_info ei;
+		int bad;
 
-		if (nand_block_isbad(mtd, (loff_t)pos))
+		bad = nand_block_isbad(mtd, (loff_t)pos);
+		if (bad < 0) {
+			oemdata_fail("failed to check bad blocks, the partition is incomplete", p->name, bad);
+			ret = RET_FAILURE;
+			goto out;
+		}
+		if (bad)
 			continue;
 		memset(&ei, 0, sizeof(ei));
 		ei.mtd = mtd;
@@ -1402,8 +1471,9 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	ret = ubi_trimffs_plan(io.img, data_size, mtd->writesize, mtd->erasesize,
 			       p->size / mtd->erasesize, oemdata_isbad, &io,
 			       oemdata_emit, &io, &st);
-	if (ret) {
-		oemdata_fail("write failed, the partition is incomplete", p->name, ret);
+	if (io.bad_err || ret) {
+		oemdata_fail("write failed, the partition is incomplete", p->name,
+			     io.bad_err ? io.bad_err : (io.io_err ? io.io_err : ret));
 		ret = RET_FAILURE;
 		goto out;
 	}
@@ -1412,8 +1482,9 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	ret = ubi_trimffs_plan(io.img, data_size, mtd->writesize, mtd->erasesize,
 			       p->size / mtd->erasesize, oemdata_isbad, &io,
 			       oemdata_emit, &io, &st);
-	if (ret) {
-		oemdata_fail("read back differs from the file", p->name, ret);
+	if (io.bad_err || ret) {
+		oemdata_fail("read back differs from the file", p->name,
+			     io.bad_err ? io.bad_err : (io.io_err ? io.io_err : ret));
 		ret = RET_FAILURE;
 		goto out;
 	}
@@ -1421,8 +1492,17 @@ int failsafe_write_oemdata(ulong data_addr, ulong data_size)
 	       p->name, io.crc);
 	ret = RET_SUCCESS;
 out:
-	if (opened)
+	if (opened) {
+		int close_err;
+
 		rt3_fw_write_window_close();
+		close_err = rt3_fw_write_window_close_status();
+		if (close_err && ret == RET_SUCCESS) {
+			oemdata_fail("write protection restore failed, reboot required",
+				     p->name, close_err);
+			ret = RET_FAILURE;
+		}
+	}
 	free(io.want);
 	free(io.got);
 	return ret;

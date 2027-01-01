@@ -137,6 +137,9 @@ static void sysinfo_handler(enum httpd_uri_handler_status status,
 
 	APPEND_JSON_TO_BUF("{");
 
+    APPEND_JSON_TO_BUF("\"features\":{\"mac\":%s,\"oemdata\":%s},",
+        IS_ENABLED(CONFIG_FAILSAFE_MAC_MANAGEMENT) ? "true" : "false",
+        IS_ENABLED(CONFIG_H3C_IPQ5018_COMMON) ? "true" : "false");
     APPEND_JSON_TO_BUF("\"is_9008_mode\":%s,", is_9008_mode() ? "true" : "false");
 #ifdef CONFIG_TARGET_IPQ5018_H3C_HW_D
     APPEND_JSON_TO_BUF("\"ram_only\":false,\"read_only\":false,\"profile\":\"common\",");

@@ -14,6 +14,9 @@ int rt3_metadata_write_window_open(struct mtd_info *mtd, const char *name,
 /* HW-C production-only BOOTCONFIG aperture; RAM readonly profiles reject it. */
 int rt3_bootconfig_write_window_open(struct mtd_info *mtd, const char *name,
 				     u64 offset, u64 size);
+/* Shared exact-extent aperture for H3C OEM data restore (A/B/C/D/NX54). */
+int rt3_oemdata_write_window_open(struct mtd_info *mtd, const char *name,
+				  u64 offset, u64 size);
 void rt3_fw_write_window_close(void);
 int rt3_fw_write_window_close_status(void);
 /* Once the partition table on flash changed, refuse every write window

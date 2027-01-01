@@ -1,5 +1,7 @@
 name: VS010 and CMLYQ706X experimental U-Boot
 on:
+  push:
+    branches: [main, sync-flyfish-041-mp021, cmlyq706x-mp021-identity]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [ipq5018_cucc_vs010, ipq5018_aifeixun_cmlyq706x]
+        name: [ipq5018_aifeixun_cmlyq706x]
         kind: [defconfig]
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +27,7 @@ jobs:
       - name: Test preset transitions and reproduce OEM partition table
         working-directory: u-boot-2016
         run: |
-          cc -std=c99 -Wall -Wextra -Werror -DRT3_MIBIB_HOST_TEST -DCONFIG_FAILSAFE_MIBIB_PROFILE=9             -idirafter include -o /tmp/check test/mp021_layout.c failsafe/modules/{mibib_presets_core,rt3000_mibib}.c
+          cc -std=c99 -Wall -Wextra -Werror -DRT3_MIBIB_HOST_TEST -DCONFIG_FAILSAFE_MIBIB_PROFILE=11             -idirafter include -o /tmp/check test/mp021_layout.c failsafe/modules/{mibib_presets_core,rt3000_mibib}.c
           /tmp/check > /tmp/oem.bin
           echo "5ba1ad71d06f0ce788902f5302d31f5e372276e0513f252d3897b53d27619e08  /tmp/oem.bin" | sha256sum -c -
       - run: sudo apt-get update && sudo apt-get install -y bison flex bc libbsd-dev libssl-dev device-tree-compiler
@@ -50,7 +52,22 @@ jobs:
           name=${{ matrix.name }}
           cd "$RUNNER_TEMP/out"
           for build in "$name" "$name-ram"; do
-            grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=9 "$build/.config"
+            grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=11 "$build/.config"
+            python3 - "$build/dtb_combined.bin" <<'PY'
+          import pathlib, sys
+          import os
+          sys.path.insert(0, os.path.join(os.environ["GITHUB_WORKSPACE"], "release-tools"))
+          import dtbfacts
+          boards = [dtbfacts.parse_fdt(b)["props"] for _, _, b in dtbfacts.find_blobs(pathlib.Path(sys.argv[1]).read_bytes())]
+          for board in boards:
+              print(board.get("model"), board.get("machid"))
+          target = [p for p in boards if int.from_bytes(p.get("machid", b""), "big") == 0x8040000]
+          assert target and all(p == target[0] for p in target)
+          props = target[0]
+          assert props["model"].rstrip(bytes(1)) == b"ipq5018-aifeixun_cmlyq706x"
+          assert props["host_name"].rstrip(bytes(1)) == b"Aifeixun CMLYQ706X"
+          assert int.from_bytes(props["machid"], "big") == 0x8040000
+          PY
           done
           cd dist
           test -s "$name.mbn"

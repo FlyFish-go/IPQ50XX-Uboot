@@ -124,4 +124,11 @@ static inline int xiaomi_crash_drops_ota(uint32_t reset_reason, unsigned long ot
 	return reset_reason == XIAOMI_RESET_REASON_CRASH && ota != 0;
 }
 
+/* True when Xiaomi env flags cleanly select primary slot 0 ("rootfs") with no
+ * pending OTA and no failure mark that could redirect or fall back to slot 1. */
+static inline int xiaomi_primary_slot_clean(const struct xiaomi_flags *f)
+{
+	return f->last == 0 && f->ota == 0 && f->t0 == 0 && f->t1 <= 1;
+}
+
 #endif /* SLOT_XIAOMI_CORE_H */
