@@ -123,8 +123,9 @@ class SiteBuildTests(unittest.TestCase):
             self.assertIn('ipq5018_cucc_vs010-ram.uimg', html_text, label)
             # Must not reference nonexistent -untested filename or fabricated release tags
             self.assertNotIn('ipq5018_cucc_vs010-untested', html_text, label)
-            self.assertRegex(html_text, r'releases/tag/v0[.]4[.]0[^<]+</a>.{0,15}ipq5018_cucc_vs010-ram[.]uimg', label)
+            self.assertRegex(html_text, r'releases/tag/v0[.]4[.]1[^<]+</a>.{0,15}ipq5018_cucc_vs010-ram[.]uimg', label)
             self.assertNotIn('v0.4.0-dev', html_text, label)
+            self.assertNotIn('v0.4.1-dev', html_text, label)
             # Must not tell users to expect UNTESTED BOARD banner in serial output
             self.assertNotIn('UNTESTED BOARD: not verified on hardware', html_text, label)
             # Must stay on RAM-trial route, not offer flash-write step

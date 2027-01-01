@@ -1,6 +1,6 @@
 ---
 title: In-system install (Telnet / SSH)
-description: Install U-Boot from the system the router is running, without opening the case. v0.4.0 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M, CUCC VS010 and China Telecom CMLYQ706X.
+description: Install U-Boot from the system the router is running, without opening the case. v0.4.1 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M, CUCC VS010 and China Telecom CMLYQ706X.
 ---
 
 # In-system install (Telnet / SSH)
@@ -9,7 +9,7 @@ No need to open the case or use TTL: run our installer on the system the router 
 
 **Requirement: you can already log in to the router as root over SSH or Telnet.** The stock system and third-party firmware such as OpenWrt both work, including units with a modified (big-partition) partition table. This site does not cover how to enable SSH or Telnet; use your model's community method. Only the RG-MA3063 method is [described below](#ma3063-stock-shell).
 
-Current version: [v0.4.0](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0).
+Current version: [v0.4.1](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1).
 
 ## Supported models { #models }
 
@@ -32,10 +32,10 @@ The installer recognises the model by the board ID in the CDT on flash and by th
 ## Install steps { #install }
 
 1. Log in to the router as root over SSH or Telnet.
-2. Open the [v0.4.0 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0), pick the file for your system, copy **the whole content**, paste it into the command line and press Enter:
+2. Open the [v0.4.1 release page](https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1), pick the file for your system, copy **the whole content**, paste it into the command line and press Enter:
    - Stock systems: `command.txt`. It is several dozen lines, but it is one command.
    - On OpenWrt or systems without `base64`, use `command-openwrt.txt`.
-3. The command first tries to download the package from GitHub. If the router has no internet access, it asks you to open an upload page: download `ipqi-v0.4.0.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://<router address>:8088/`.
+3. The command first tries to download the package from GitHub. If the router has no internet access, it asks you to open an upload page: download `ipqi-v0.4.1.bin` from the release page to the computer and select it there. Use the address the command prints, usually `http://<router address>:8088/`.
 4. On the install page: read the checks → create the backup and download it → write → reboot.
 
 The backup holds this unit's calibration data and MACs. Keep it to yourself; do not upload it anywhere. Whether it works or not, please [tell us the result](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml).

@@ -40,5 +40,5 @@ recovery:
   - 万一启动程序本身损坏，需要 TTL 串口或编程器，请先到 QQ 群 1131957442 联系维护者。
 links:
   - { text: BootBridge 网页版, url: "/bootbridge/" }
-  - { text: v0.4.0 发布说明, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0" }
+  - { text: v0.4.1 发布说明, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1" }
   - { text: 配套固件：OpenWrt + NSS v0.1.0-pre.6, url: "https://github.com/FlyFish-go/H3C-Magic-NSS/releases/tag/v0.1.0-pre.6" }

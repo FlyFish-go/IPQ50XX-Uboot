@@ -32,7 +32,7 @@ recovery:
 links:
 - text: BootBridge web version
   url: /bootbridge/
-- text: v0.4.0 release notes
-  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0
+- text: v0.4.1 release notes
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1
 - text: 'Matching firmware: OpenWrt + NSS v0.1.0-pre.6'
   url: https://github.com/FlyFish-go/H3C-Magic-NSS/releases/tag/v0.1.0-pre.6
