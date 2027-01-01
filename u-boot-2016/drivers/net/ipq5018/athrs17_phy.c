@@ -40,13 +40,15 @@ extern int ipq_mdio_read(int mii_id,
  * OUTPUT              : Register value
  *
  *****************************************************************************/
-static uint32_t
-athrs17_reg_read(uint32_t reg_addr)
+static int athrs17_mdio_err;
+
+static int
+athrs17_reg_read_checked(uint32_t reg_addr, uint32_t *val)
 {
 	uint32_t reg_word_addr;
-	uint32_t phy_addr, reg_val;
-	uint16_t phy_val;
-	uint16_t tmp_val;
+	uint32_t phy_addr;
+	uint16_t phy_val = 0;
+	uint16_t tmp_val = 0;
 	uint8_t phy_reg;
 
 	/* change reg_addr to 16-bit word address, 32-bit aligned */
@@ -56,7 +58,8 @@ athrs17_reg_read(uint32_t reg_addr)
 	phy_addr = 0x18;
 	phy_reg = 0x0;
 	phy_val = (uint16_t) ((reg_word_addr >> 8) & 0x1ff);  /* bit16-8 of reg address */
-	ipq_mdio_write(phy_addr, phy_reg, phy_val);
+	if (ipq_mdio_write(phy_addr, phy_reg, phy_val) < 0)
+		return -1;
 	/*
 	 * For some registers such as MIBs, since it is read/clear, we should
 	 * read the lower 16-bit register then the higher one
@@ -65,14 +68,29 @@ athrs17_reg_read(uint32_t reg_addr)
 	/* read register in lower address */
 	phy_addr = 0x10 | ((reg_word_addr >> 5) & 0x7); /* bit7-5 of reg address */
 	phy_reg = (uint8_t) (reg_word_addr & 0x1f);   /* bit4-0 of reg address */
-	ipq_mdio_read(phy_addr, phy_reg, &phy_val);
+	if (ipq_mdio_read(phy_addr, phy_reg, &phy_val) < 0)
+		return -1;
 
 	/* read register in higher address */
 	reg_word_addr++;
 	phy_addr = 0x10 | ((reg_word_addr >> 5) & 0x7); /* bit7-5 of reg address */
 	phy_reg = (uint8_t) (reg_word_addr & 0x1f);   /* bit4-0 of reg address */
-	ipq_mdio_read(phy_addr, phy_reg, &tmp_val);
-	reg_val = (tmp_val << 16 | phy_val);
+	if (ipq_mdio_read(phy_addr, phy_reg, &tmp_val) < 0)
+		return -1;
+
+	*val = ((uint32_t)tmp_val << 16) | phy_val;
+	return 0;
+}
+
+static uint32_t
+athrs17_reg_read(uint32_t reg_addr)
+{
+	uint32_t reg_val = 0xffffffffU;
+
+	if (athrs17_reg_read_checked(reg_addr, &reg_val) < 0) {
+		athrs17_mdio_err = -1;
+		return 0xffffffffU;
+	}
 
 	return reg_val;
 }
@@ -87,8 +105,8 @@ athrs17_reg_read(uint32_t reg_addr)
  * OUTPUT              : NONE
  *
  *****************************************************************************/
-static void
-athrs17_reg_write(uint32_t reg_addr, uint32_t reg_val)
+static int
+athrs17_reg_write_checked(uint32_t reg_addr, uint32_t reg_val)
 {
 	uint32_t reg_word_addr;
 	uint32_t phy_addr;
@@ -102,7 +120,8 @@ athrs17_reg_write(uint32_t reg_addr, uint32_t reg_val)
 	phy_addr = 0x18;
 	phy_reg = 0x0;
 	phy_val = (uint16_t) ((reg_word_addr >> 8) & 0x1ff);  /* bit16-8 of reg address */
-	ipq_mdio_write(phy_addr, phy_reg, phy_val);
+	if (ipq_mdio_write(phy_addr, phy_reg, phy_val) < 0)
+		return -1;
 
 	/*
 	 * For some registers such as ARL and VLAN, since they include BUSY bit
@@ -110,19 +129,30 @@ athrs17_reg_write(uint32_t reg_addr, uint32_t reg_val)
 	 * lower one
 	 */
 
-	/* read register in higher address */
+	/* write register in higher address */
 	reg_word_addr++;
 	phy_addr = 0x10 | ((reg_word_addr >> 5) & 0x7); /* bit7-5 of reg address */
 	phy_reg = (uint8_t) (reg_word_addr & 0x1f);   /* bit4-0 of reg address */
 	phy_val = (uint16_t) ((reg_val >> 16) & 0xffff);
-	ipq_mdio_write(phy_addr, phy_reg, phy_val);
+	if (ipq_mdio_write(phy_addr, phy_reg, phy_val) < 0)
+		return -1;
 
 	/* write register in lower address */
 	reg_word_addr--;
 	phy_addr = 0x10 | ((reg_word_addr >> 5) & 0x7); /* bit7-5 of reg address */
 	phy_reg = (uint8_t) (reg_word_addr & 0x1f);   /* bit4-0 of reg address */
 	phy_val = (uint16_t) (reg_val & 0xffff);
-	ipq_mdio_write(phy_addr, phy_reg, phy_val);
+	if (ipq_mdio_write(phy_addr, phy_reg, phy_val) < 0)
+		return -1;
+
+	return 0;
+}
+
+static void
+athrs17_reg_write(uint32_t reg_addr, uint32_t reg_val)
+{
+	if (athrs17_reg_write_checked(reg_addr, reg_val) < 0)
+		athrs17_mdio_err = -1;
 }
 
 /*********************************************************************
@@ -153,30 +183,38 @@ void athrs17_vlan_config(ipq_gmac_board_cfg_t *gmac_cfg)
 *******************************************************************/
 int athrs17_init_switch(void)
 {
-	uint32_t data;
+	uint32_t data = 0;
 	uint32_t i = 0;
 
 	/* Reset the switch before initialization */
-	athrs17_reg_write(S17_MASK_CTRL_REG, S17_MASK_CTRL_SOFT_RET);
+	if (athrs17_reg_write_checked(S17_MASK_CTRL_REG, S17_MASK_CTRL_SOFT_RET) < 0) {
+		printf("QCA_8337: Failed to reset\n");
+		return -1;
+	}
 	do {
 		udelay(10);
-		data = athrs17_reg_read(S17_MASK_CTRL_REG);
+		if (athrs17_reg_read_checked(S17_MASK_CTRL_REG, &data) < 0) {
+			printf("QCA_8337: Failed to reset\n");
+			return -1;
+		}
 		i++;
 		if (i == 10){
 			printf("QCA_8337: Failed to reset\n");
 			return -1;
 		}
-	} while (data & S17_MASK_CTRL_SOFT_RET);
+	} while (data == 0xffffffffU || (data & S17_MASK_CTRL_SOFT_RET));
 
 	i = 0;
 
 	do {
 		udelay(10);
-		data = athrs17_reg_read(S17_GLOBAL_INT0_REG);
+		if (athrs17_reg_read_checked(S17_GLOBAL_INT0_REG, &data) < 0)
+			return -1;
 		i++;
 		if (i == 10)
 			return -1;
-	} while ((data & S17_GLOBAL_INITIALIZED_STATUS) != S17_GLOBAL_INITIALIZED_STATUS);
+	} while (data == 0xffffffffU ||
+		 (data & S17_GLOBAL_INITIALIZED_STATUS) != S17_GLOBAL_INITIALIZED_STATUS);
 
 	return 0;
 }
@@ -306,11 +344,16 @@ int ipq_athrs17_init(ipq_gmac_board_cfg_t *gmac_cfg)
 	if (gmac_cfg == NULL)
 		return -1;
 
+	athrs17_mdio_err = 0;
 	ret = athrs17_init_switch();
 	if (ret != -1) {
 		athrs17_reg_init(gmac_cfg);
 		athrs17_reg_init_lan(gmac_cfg);
 		athrs17_vlan_config(gmac_cfg);
+		if (athrs17_mdio_err) {
+			printf("QCA_8337: MDIO error during switch setup\n");
+			return -1;
+		}
 		printf ("S17c init  done\n");
 	}
 

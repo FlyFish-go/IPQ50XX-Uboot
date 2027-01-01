@@ -219,5 +219,22 @@ int main(void)
 			CHECK(!xiaomi_ota_confirmed(&f, 1, 0));
 		}
 	}
+	/* Primary-slot cleanliness gate before switching to single-rootfs MIBIB. */
+	{
+		struct xiaomi_flags f = F(0, 0, 0, 0, 1);
+		CHECK(xiaomi_primary_slot_clean(&f));
+		f = F(0, 1, 0, 0, 1);	/* slot 1 marked failed is still clean on slot 0 */
+		CHECK(xiaomi_primary_slot_clean(&f));
+		f = F(0, 0, 0, 1, 1);	/* slot 1 selected */
+		CHECK(!xiaomi_primary_slot_clean(&f));
+		f = F(0, 0, 1, 0, 1);	/* pending OTA to slot 1 */
+		CHECK(!xiaomi_primary_slot_clean(&f));
+		f = F(0, 0, 1, 1, 1);	/* pending OTA to slot 0 still falls back to slot 1 */
+		CHECK(!xiaomi_primary_slot_clean(&f));
+		f = F(1, 0, 0, 0, 1);	/* slot 0 marked failed redirects to slot 1 */
+		CHECK(!xiaomi_primary_slot_clean(&f));
+		f = F(0, 2, 0, 0, 1);	/* corrupted flag value */
+		CHECK(!xiaomi_primary_slot_clean(&f));
+	}
 	return 0;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
-/* RT3000-B MAC controls only U-Boot ethaddr in verified APPSBLENV. */
+/* Environment-only MAC control for boards with no writable calibration map. */
 #include <common.h>
+#include <h3c_ethaddr.h>
 #include <asm/errno.h>
 #include <malloc.h>
 #include <net.h>
@@ -48,7 +49,7 @@ static int parse_unicast_mac(const unsigned char *text, size_t size, uchar mac[6
 		any |= mac[i];
 	}
 	/* Reject multicast, broadcast, and the all-zero address. */
-	if (!any || (mac[0] & 1))
+	if (!any || !h3c_mac_is_factory(mac))
 		return -EINVAL;
 	return 0;
 }
@@ -72,9 +73,13 @@ static void mac_info_handler(enum httpd_uri_handler_status status,
 		mac_response(response, 405, "bad method", "text/plain");
 		return;
 	}
-	/* Report the RAM-loaded ethaddr. Each accepted change is readback-verified. */
-	if (!eth_getenv_enetaddr("ethaddr", mac)) {
-		mac_response(response, 500, "valid ethaddr unavailable", "text/plain");
+	/* Report the RAM-loaded ethaddr. Hide synthetic fallback addresses. */
+	if (!eth_getenv_enetaddr("ethaddr", mac) || !h3c_mac_is_factory(mac)) {
+		mac_response(response, 200,
+			"{\"part_name\":\"0:APPSBLENV\",\"variable\":\"ethaddr\","
+			"\"source\":\"uboot_environment\",\"available\":false,"
+			"\"persistent\":true,\"writable\":true,\"macs\":[]}",
+			"application/json");
 		return;
 	}
 	buf = malloc(320);
@@ -123,7 +128,7 @@ static void mac_set_handler(enum httpd_uri_handler_status status,
 	}
 	snprintf(formatted, sizeof(formatted), "%02X:%02X:%02X:%02X:%02X:%02X",
 		mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-	/* This helper changes only ethaddr and returns success after full APPSBLENV readback. */
+	/* Use the same transaction and rollback policy as the environment editor. */
 	ret = failsafe_env_set_persistent("ethaddr", formatted);
 	if (ret) {
 		mac_response(response, 500, "APPSBLENV write or readback failed", "text/plain");

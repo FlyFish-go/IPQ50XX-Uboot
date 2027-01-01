@@ -1,7 +1,7 @@
 name: VS010 and CMLYQ706X experimental U-Boot
 on:
   push:
-    branches: [cmlyq706x-mp021-identity]
+    branches: [main, sync-flyfish-041-mp021, cmlyq706x-mp021-identity]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Test preset transitions and reproduce OEM partition table
         working-directory: u-boot-2016
         run: |
-          cc -std=c99 -Wall -Wextra -Werror -DRT3_MIBIB_HOST_TEST -DCONFIG_FAILSAFE_MIBIB_PROFILE=9             -idirafter include -o /tmp/check test/mp021_layout.c failsafe/modules/{mibib_presets_core,rt3000_mibib}.c
+          cc -std=c99 -Wall -Wextra -Werror -DRT3_MIBIB_HOST_TEST -DCONFIG_FAILSAFE_MIBIB_PROFILE=11             -idirafter include -o /tmp/check test/mp021_layout.c failsafe/modules/{mibib_presets_core,rt3000_mibib}.c
           /tmp/check > /tmp/oem.bin
           echo "5ba1ad71d06f0ce788902f5302d31f5e372276e0513f252d3897b53d27619e08  /tmp/oem.bin" | sha256sum -c -
       - run: sudo apt-get update && sudo apt-get install -y bison flex bc libbsd-dev libssl-dev device-tree-compiler
@@ -52,7 +52,7 @@ jobs:
           name=${{ matrix.name }}
           cd "$RUNNER_TEMP/out"
           for build in "$name" "$name-ram"; do
-            grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=9 "$build/.config"
+            grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=11 "$build/.config"
             python3 - "$build/dtb_combined.bin" <<'PY'
           import pathlib, sys
           import os

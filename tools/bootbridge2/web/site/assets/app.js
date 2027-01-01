@@ -334,7 +334,7 @@
       row(l.release, '<code>' + esc(CAT.meta.release) + '</code> · ' + (S.rules === 'ok' ? l.rulesOk : l.rulesBadT)) +
       row(l.sumModel, esc(mname(g))) + row(l.sumVer, '<code>' + esc(g.version) + '</code>') +
       row(l.sumFw, fw) + (f.sha ? row(l.kSha, '<span class="mono">' + f.sha + '</span>') : '') +
-      row(l.sumUp, S.upgraded ? fmt(l.stUpOk, { v: esc(g.version) }) : l.stUpTodo) + row(l.sumBridge, '<span class="mono">' + br + '</span>') +
+      row(l.sumUp, g.oemAny ? l.stUpSkip : S.upgraded ? fmt(l.stUpOk, { v: esc(g.version) }) : l.stUpTodo) + row(l.sumBridge, '<span class="mono">' + br + '</span>') +
       '</table><p class="bb-detail">' + l.privacyLine + ' · ' + l.diagNoSn + '</p><p><button class="btn" data-copy="diag">' + l.copyDiag + '</button> <button class="btn" data-act="open-modal" aria-expanded="' + S.modal + '">' + l.settings + '</button></p></section>';
   }
   function pageFoot() {
@@ -356,7 +356,7 @@
     var l = L();
     return head(1, l.s1t, l.s1l) + '<div class="model-list" role="radiogroup" aria-label="' + esc(l.s1t) + '">' + CAT.guide.map(function (g) {
       var sel = S.model === g.id;
-      return '<button class="model-option" data-model="' + esc(g.id) + '" role="radio" aria-checked="' + sel + '"><span class="model-name">' + esc(g.primary) + (g.alias ? ' (' + esc(g.alias) + ')' : '') + (g.testing ? ' <span class="testing-text">' + l.testing + '</span>' : '') + '</span><span>' + fmt(l.needVer, { v: esc(g.version) }) + '</span></button>';
+      return '<button class="model-option" data-model="' + esc(g.id) + '" role="radio" aria-checked="' + sel + '"><span class="model-name">' + esc(g.primary) + (g.alias ? ' (' + esc(g.alias) + ')' : '') + (g.testing ? ' <span class="testing-text">' + l.testing + '</span>' : '') + '</span><span>' + fmt(g.oemAny ? l.needVerNoUp : l.needVer, { v: esc(g.version) }) + '</span></button>';
     }).join('') + '</div><p class="fine">' + (S.model === 'NX54' ? l.s1fineNX54 : l.s1fine) + '</p>';
   }
 
@@ -369,7 +369,7 @@
     }
     if (f.st === 'matched') {
       var fg = guideById(f.model), dlSrc = f.source === 'download';
-      return '<div class="result ok mt"><div class="head"><div class="grow"><b>' + fmt(l.okTitle, { m: esc(mname(fg)), v: esc(fg.version) }) + '</b><p>' + (dlSrc ? l.okSubDl : l.okSub) + '</p></div>' + (dlSrc ? '' : '<button class="btn" data-act="reset-file">' + l.another + '</button>') + '</div>' +
+      return '<div class="result ok mt"><div class="head"><div class="grow"><b>' + fmt(l.okTitle, { m: esc(mname(fg)), v: esc(fg.version) }) + '</b><p>' + (dlSrc ? l.okSubDl : fg.oemAny ? l.okSubNoUp : l.okSub) + '</p></div>' + (dlSrc ? '' : '<button class="btn" data-act="reset-file">' + l.another + '</button>') + '</div>' +
         '<div class="rmeta">' + '<span>' + esc(f.name) + '</span><span class="sep">·</span><span>' + l.sameAs + '</span></div>' +
         (dlSrc ? '<div class="acts"><button class="btn' + (f.saved ? '' : ' primary') + '" data-act="save-fw">' + l.saveFw + '</button><button class="btn" data-act="reset-file">' + l.another + '</button></div>' : '') + '</div>';
     }
@@ -429,7 +429,7 @@
 
   function step2() {
     var l = L(), g = G(), dlBusy = S.file.st === 'downloading';
-    var h = head(2, l.s2t, fmt(l.s2l, { m: esc(mname(g)) }));
+    var h = head(2, l.s2t, fmt(g.oemAny ? l.s2lNoUp : l.s2l, { m: esc(mname(g)) }));
     h += '<div class="bb-section"><h3>' + l.target + ' · ' + esc(mname(g)) + '</h3><table class="kv"><tr><th scope="row">' + l.kVer + '</th><td><code>' + esc(g.version) + '</code></td></tr><tr><th scope="row">' + l.kSize + '</th><td>' + mb(g.bytes) + ' MB</td></tr><tr><th scope="row">' + l.kSha + '</th><td><span class="mono">' + g.sha + '</span> <button class="btn" data-copy="sha">' + l.copy + '</button></td></tr></table>';
     if (g.url) {
       h += '<div class="linkrow"><div class="url">' + '<span class="mono" title="' + esc(g.url) + '">' + esc(g.url) + '</span></div>' +
@@ -453,6 +453,10 @@
 
   function step3() {
     var l = L(), g = G();
+    if (g.oemAny) {
+      return head(3, l.s3tNoUp, fmt(l.s3lNoUp, { m: esc(mname(g)), v: esc(g.version) })) +
+        (g.login === 'button' ? '<div class="bb-section"><p class="fine">' + l.buttonLogin + '</p></div>' : '');
+    }
     return head(3, l.s3t, l.s3l) + '<div class="note">' + '<span>' + fmt(l.s3warn, { v: esc(g.version) }) + '</span></div><div class="bb-section">' + olist(l.s3steps, { v: g.version }) + (g.login === "button" ? '<p class="fine">' + l.buttonLogin + '</p>' : '') + '</div>';
   }
 
@@ -486,7 +490,7 @@
 
   function step5() {
     var l = L(), g = S.file.st === 'matched' ? guideById(S.file.model) : G();
-    return head(5, l.s5t, l.s5l) + '<div class="bb-section">' + olist(l.s5steps, { f: outName(g) }) + '</div><div class="note">' + '<span>' + l.s5info + '</span></div>';
+    return head(5, l.s5t, l.s5l) + '<div class="bb-section">' + olist(l.s5steps, { f: outName(g) }) + (g.login === 'button' ? '<p class="fine">' + l.buttonLogin + '</p>' : '') + '</div><div class="note">' + '<span>' + l.s5info + '</span></div>';
   }
 
   function step6() {
@@ -494,14 +498,14 @@
     var link = '<span class="linkrow"><span class="url">' + '<span class="mono">' + maint + '</span></span><a class="btn primary" href="' + maint + '" target="_blank" rel="noopener noreferrer">' + l.openBrowser + '</a><button class="btn" data-copy="maint" aria-label="' + esc(l.copy) + '">' + l.copy + '</button></span>';
     return head(6, l.s6t, l.s6l) + '<div class="note danger">' + '<span>' + l.s6backup + '</span></div>' +
       '<div class="bb-section">' + olist(l.s6steps, { extra: [link] }) + '</div>' +
-      '<details class="faq"><summary>' + '<span>' + l.faqQ + '</span>' + '</summary><div class="body">' + fmt(l.faqA, { v: esc(g.version) }) + '<ol>' + l.faqSteps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol></div></details>' +
+      '<details class="faq"><summary>' + '<span>' + l.faqQ + '</span>' + '</summary><div class="body">' + fmt(g.oemAny ? l.faqANoUp : l.faqA, { m: esc(mname(g)), v: esc(g.version) }) + '<ol>' + (g.oemAny ? l.faqStepsNoUp : l.faqSteps).map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol></div></details>' +
       '<div class="note" data-k="s6rec">' + '<span><b>' + l.s6recT + '</b> ' + l.s6rec.replace('192.168.10.1', '<code>192.168.10.1</code>') + '</span></div>' +
       '<div class="fine">' + '<span>' + l.noUpgrade + '</span></div>';
   }
 
   function panelFoot() {
     var l = L(), hint = '', nextDis = false;
-    if (S.step === 3) {
+    if (S.step === 3 && !G().oemAny) {
       nextDis = !S.upgraded;
       hint = '<label class="upgrade-check"><input type="checkbox" data-act="toggle-up"' + (S.upgraded ? ' checked' : '') + '> <span>' + fmt(l.s3check, { v: esc(G().version) }) + '</span></label>';
     }
@@ -547,7 +551,7 @@
     if (k === 'sha') t = g.sha; else if (k === 'link') t = g.url; else if (k === 'manual-link') t = g.manualUrl || ''; else if (k === 'maint') t = 'http://192.168.10.1/';
     else if (k === 'outsha') t = S.gen.sha || ''; else if (k === 'outname') t = S.gen.name || '';
     else if (k === 'diag') t = diag();
-    else if (k === 'cmd') t = NX.command(CMDS[S.tab === 'ps51' ? 'ps51' : 'sh'], snValue());
+    else if (k === 'cmd') t = CMDS[g.id] ? NX.command(CMDS[g.id][S.tab === 'ps51' ? 'ps51' : 'sh'], snValue()) : '';
     if (t) copyText(t);
   }
   root.addEventListener('click', function (ev) {

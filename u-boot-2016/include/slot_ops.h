@@ -28,8 +28,11 @@ static inline bool slot_default_writable(void) { return false; }
 
 #elif defined(CONFIG_SLOT_BACKEND_XIAOMI)
 
+#include <asm/arch-qca-common/smem.h>
+
 /* Xiaomi miwifi: U-Boot environment flags, see lib/slot_xiaomi.c. */
 unsigned int xiaomi_slot_select(void);
+bool xiaomi_primary_slot_ready(void);
 static inline bool slot_info_available(void) { return true; }
 static inline unsigned int slot_active_rootfs(void) { return xiaomi_slot_select(); }
 static inline int slot_default_rootfs(void) { return xiaomi_slot_select(); }
@@ -40,10 +43,13 @@ void slot_boot_failed(void);
 
 /* Rescue page. Slot n is always partition rootfs (0) or rootfs_1 (1). */
 int xiaomi_slot_choose(unsigned int slot);
-static inline unsigned int slot_count(void) { return 2; }
+static inline unsigned int slot_count(void)
+{
+	return smem_part_exists("rootfs_1") ? 2 : 1;
+}
 static inline const char *slot_part_name(unsigned int slot)
 {
-	return slot ? "rootfs_1" : "rootfs";
+	return (slot_count() < 2 || !slot) ? "rootfs" : "rootfs_1";
 }
 /* Boot slot from now on (flags as after a clean boot of it); saves the env. */
 static inline int slot_set_default(unsigned int slot) { return xiaomi_slot_choose(slot); }
@@ -85,11 +91,11 @@ static inline int slot_default_rootfs(void)
  */
 static inline unsigned int slot_count(void)
 {
-	return slot_info_available() ? 2 : 1;
+	return (slot_info_available() && smem_part_exists("rootfs_1")) ? 2 : 1;
 }
 static inline const char *slot_part_name(unsigned int slot)
 {
-	if (!slot_info_available())
+	if (slot_count() < 2)
 		return "rootfs";
 	return slot == slot_active_rootfs() ? "rootfs" : "rootfs_1";
 }

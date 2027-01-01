@@ -1,11 +1,11 @@
 ---
 title: RAM 试跑
-description: 给未验证机型的测试者：把 U-Boot 加载到内存里运行一次，不写闪存，断电就恢复。
+description: 把 U-Boot 加载到内存里运行一次，不写闪存，断电就恢复。
 ---
 
 # RAM 试跑
 
-「未验证」的机型还没有人在真机上跑过。RAM 试跑就是把本项目的 U-Boot 加载到内存里运行一次：全程不写闪存，断电就恢复原样。一块板要靠试跑报告才能改成「已验证」。
+RAM 试跑只在内存里启动 U-Boot，不写闪存，断电就恢复原样。
 
 <p class="caution">试跑成功不代表可以刷入，它只是让这块板第一次有了真机反馈。维护者确认改成「已验证」之前，请不要把 U-Boot 写进闪存。</p>
 
@@ -19,14 +19,14 @@ description: 给未验证机型的测试者：把 U-Boot 加载到内存里运�
 
 - 能接 TTL 串口。接线、电平、电脑设置见 [TTL 串口安装](/install/ttl)；
 - 一台电脑做 TFTP 服务器，网线接路由器的 LAN 口，电脑 IP 设成 `192.168.1.2`；
-- 对应机型的试跑文件 `<构建名>-untested-ram.uimg`，下载方法在机型页开头的表格里。
+- 对应机型的试跑文件（`<构建名>-ram.uimg`），确切文件名和下载方法在机型页开头的表格里。
 
 ## 大致步骤
 
 1. 截停原厂 U-Boot：通电后在 `Hit any key to stop autoboot` 时按回车；
 2. 记下设备树地址：`printenv fdtcontroladdr`，没有这个变量就看 `bdinfo` 的 `fdt_blob` 一行。每种机型不一样，不要照抄别人的地址；
 3. 传文件并启动（最后一行换成你的地址）。这里必须用 `bootm`，原厂 U-Boot 不允许直接跳到内存里的程序；
-4. 看新 U-Boot 起来没有：串口出现本项目的启动信息，并且有一行 `UNTESTED BOARD: not verified on hardware`；
+4. 看新 U-Boot 起来没有：串口出现本项目的启动信息（带 `-untested` 的构建还会有一行 `UNTESTED BOARD: not verified on hardware`）；
 5. 打开救援页：新 U-Boot 倒计时时再按一次回车，输入 `httpd`，浏览器打开 `http://192.168.1.1`（建议用无痕窗口，见[进入救援页](/use/rescue)）；
 6. 断电重启：断电后再通电，路由器按原样启动原厂系统。
 
@@ -35,7 +35,7 @@ description: 给未验证机型的测试者：把 U-Boot 加载到内存里运�
 ```
 setenv ipaddr 192.168.1.1
 setenv serverip 192.168.1.2
-tftpboot 0x44000000 <构建名>-untested-ram.uimg
+tftpboot 0x44000000 <构建名>-ram.uimg
 bootm 0x44000000 - <上一步的地址>
 ```
 

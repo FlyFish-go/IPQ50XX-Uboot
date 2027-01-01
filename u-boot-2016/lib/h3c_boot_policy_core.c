@@ -52,6 +52,21 @@ enum h3c_boot_action h3c_boot_decide(const struct h3c_boot_inputs *in)
  return H3C_BOOT_SELECTED;
 }
 
+int h3c_boot_allow_wan_fallback(enum h3c_boot_board board,
+ const struct h3c_boot_inputs *in)
+{
+ if (!in || !in->release_system || in->forced_web)
+  return 0;
+ switch (board) {
+ case H3C_BOOT_A:
+ case H3C_BOOT_B:
+ case H3C_BOOT_C:
+  return in->reset == H3C_RESET_HELD;
+ default:
+  return 0;
+ }
+}
+
 enum h3c_blink_action h3c_boot_blink_action(int blinks, int dual_layout,
  int single_layout)
 {

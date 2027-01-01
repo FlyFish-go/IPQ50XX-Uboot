@@ -28,6 +28,10 @@ $(OUT)/test_facts_rules: $(FACTS_SRC) runtime/flash.c tests/test_facts_rules.c $
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) $(SAN) -o $@ $(filter %.c,$^)
 
+$(OUT)/test_rules_guard: $(FACTS_SRC) runtime/flash.c tests/test_rules_guard.c $(HDRS)
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) $(SAN) -o $@ $(filter %.c,$^)
+
 $(OUT)/test_install: $(CORE) tests/flash_mem.c tests/test_install.c $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) $(SAN) -o $@ $(filter %.c,$^)
@@ -48,9 +52,10 @@ $(OUT)/test_nx54: $(CORE) tests/flash_mem.c tests/test_nx54.c $(HDRS)
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) $(SAN) -o $@ $(filter %.c,$^)
 
-test: $(OUT)/test_oem_return $(OUT)/test_facts_rules $(OUT)/test_install $(OUT)/test_operation_lock $(OUT)/test_backup $(OUT)/test_button $(OUT)/test_nx54
+test: $(OUT)/test_oem_return $(OUT)/test_facts_rules $(OUT)/test_rules_guard $(OUT)/test_install $(OUT)/test_operation_lock $(OUT)/test_backup $(OUT)/test_button $(OUT)/test_nx54
 	$(OUT)/test_oem_return
 	$(OUT)/test_facts_rules
+	$(OUT)/test_rules_guard
 	$(OUT)/test_install
 	$(OUT)/test_operation_lock
 	$(OUT)/test_backup

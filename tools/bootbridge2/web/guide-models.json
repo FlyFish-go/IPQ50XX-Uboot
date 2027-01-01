@@ -69,7 +69,8 @@
       "download": "manual",
       "manual_url": "https://wwaok.lanzouv.com/i0YGW4ih0ijc",
       "login": "button",
-      "note": "NX54 VER.A；不支持 BX54E"
+      "note": "仅限 NX54 VER.A，不支持 BX54E 和 NX54-EU",
+      "oem_any": true
     }
   ]
 }

@@ -513,13 +513,15 @@ static void do_install(void)
 		set_result("install", "download_backup", "请先将完整备份下载保存到电脑");
 		return;
 	}
-	/* The experimental path must pass both the initial check and a fresh check. */
-    struct bb_facts first_facts = S.facts;
-    struct bb_decision first_decision = S.decision;
-    refresh();
-    if (!bb_rules_recheck(&first_facts, &first_decision, &S.facts, &S.decision)) {
-        set_result("install", "not_matched", "设备检查或实测 ECC 复检未通过"); return;
-    }
+	/* Both the initial check and a fresh pre-install check must agree. */
+	struct bb_facts first_facts = S.facts;
+	struct bb_decision first_decision = S.decision;
+	refresh();
+	if (!S.have_rules || !bb_rules_recheck(&first_facts, &first_decision, &S.facts, &S.decision)) {
+		set_result("install", "not_matched", S.have_rules ? "设备检查或实测 ECC 复检未通过" :
+			   "桥接包里没有可用的规则包");
+		return;
+	}
 	if (!S.have_rules || S.decision.code != BB_DEC_OK) {
 		set_result("install", "not_matched", S.have_rules ? bb_decide_text(S.decision.code) :
 			   "桥接包里没有可用的规则包");

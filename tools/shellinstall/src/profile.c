@@ -307,8 +307,6 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.marker_file = "/etc/device_info",
 		.marker_text = "DEVICE_PRODUCT='LYW-30M'",
 		.machid = 0x08040002,
-		.deny_file = "/etc/device_info",
-		.deny_text = "VS010 MAX",
 		.compat = lyw_30m_compat,
 		.any_firmware = 1,
 		.erase_size = 0x20000,
@@ -326,8 +324,6 @@ const struct ipqi_profile ipqi_profiles[] = {
 		.marker_file = "/etc/device_info",
 		.marker_text = "DEVICE_PRODUCT='VS010'",
 		.machid = 0x08040000,
-		.deny_file = "/etc/device_info",
-		.deny_text = "VS010 MAX",
 		.compat = vs010_compat,
 		.any_firmware = 1,
 		.erase_size = 0x20000,
@@ -341,3 +337,9 @@ const struct ipqi_profile ipqi_profiles[] = {
 };
 
 const unsigned ipqi_profiles_len = N(ipqi_profiles);
+
+const struct ipqi_deny_marker ipqi_deny_markers[] = {
+	{ "/etc/device_info", "VS010 MAX" },
+};
+
+const unsigned ipqi_deny_markers_len = N(ipqi_deny_markers);

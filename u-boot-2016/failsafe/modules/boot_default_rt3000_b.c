@@ -290,7 +290,7 @@ static void answer(struct httpd_response *r, int code, const char *json)
 }
 
 enum bd_result {
- BD_OK_SAME, BD_OK_CHANGED, BD_E_LOCKED, BD_E_RETAINED, BD_E_LAYOUT,
+ BD_OK_SAME, BD_OK_CHANGED, BD_E_LOCKED, BD_E_REBOOT, BD_E_RETAINED, BD_E_LAYOUT,
  BD_E_ALLOC, BD_E_BOOTCONFIG, BD_E_BOOTCMD, BD_E_PREFLIGHT,
  BD_E_BASELINE_LAYOUT, BD_E_BASELINE, BD_P_BACKUP, BD_P_PRIMARY, BD_P_FINAL
 };
@@ -312,6 +312,7 @@ static enum bd_result boot_default_apply(int want_selector, const char *target,
  enum bd_result res;
  shown[0] = 0;
  if (partial_update_lock) return BD_E_LOCKED;
+ if (rt3_flash_reboot_required()) return BD_E_REBOOT;
 #ifdef CONFIG_H3C_BOOTCONFIG_RETAINED_FAILURE
  {
   struct nx30_d_result failure; u32 copy;
@@ -413,6 +414,7 @@ static void answer_result(struct httpd_response *response, enum bd_result res,
            shown, res == BD_OK_CHANGED ? "true" : "false");
   answer(response, 200, reply); return;
  case BD_E_LOCKED: answer(response, 409, "{\"status\":\"partial\",\"error\":\"write_lock_after_partial_update\"}"); return;
+ case BD_E_REBOOT: answer(response, 409, "{\"status\":\"fail\",\"error\":\"reboot_required\"}"); return;
  case BD_E_RETAINED: answer(response,409,"{\"status\":\"partial\",\"error\":\"retained_service_failure\",\"diagnosis\":\"/boot/default/retained-failure\"}"); return;
  case BD_E_LAYOUT: answer(response, 409, "{\"status\":\"fail\",\"error\":\"unsupported_layout_or_partitions\"}"); return;
  case BD_E_ALLOC: answer(response, 500, "{\"status\":\"fail\",\"error\":\"allocation_failed\"}"); return;
@@ -474,22 +476,26 @@ static void default_handler(enum httpd_uri_handler_status status,
      current_name(&layout, view.rootfs_selector, active)) {
   free(check); free(page); free(storage); answer(response, 409, "{\"status\":\"fail\",\"error\":\"invalid_or_ambiguous_bootconfig\"}"); return;
  }
+ {
+  int reboot_lock = rt3_flash_reboot_required();
+  int locked = partial_update_lock || reboot_lock;
+  const char *reason = partial_update_lock ? "partial_update" :
+                       (reboot_lock ? "reboot_required" :
+                        (!bootcmd_compatible() ? "custom_bootcmd" : ""));
 #if defined(CONFIG_H3C_DEFAULT_WEB)
   snprintf(reply, sizeof(reply), "{\"status\":\"ok\",\"default\":\"%s\",\"can_change\":%s,\"locked\":%s,\"reason\":\"%s\",\"auto_web\":true,\"default_applies_to\":\"bootipq\"}",
-           active, bootcmd_compatible() && !partial_update_lock ? "true" : "false",
-           partial_update_lock ? "true" : "false",
-           partial_update_lock ? "partial_update" : (!bootcmd_compatible() ? "custom_bootcmd" : ""));
+           active, bootcmd_compatible() && !locked ? "true" : "false",
+           locked ? "true" : "false", reason);
 #elif defined(CONFIG_TARGET_IPQ5018_H3C_HW_C) || defined(CONFIG_TARGET_IPQ5018_H3C_HW_A)
   snprintf(reply, sizeof(reply), "{\"status\":\"ok\",\"default\":\"%s\",\"can_change\":%s,\"locked\":%s,\"reason\":\"%s\",\"auto_web\":false,\"default_applies_to\":\"bootipq\"}",
-           active, bootcmd_compatible() && !partial_update_lock ? "true" : "false",
-           partial_update_lock ? "true" : "false",
-           partial_update_lock ? "partial_update" : (!bootcmd_compatible() ? "custom_bootcmd" : ""));
+           active, bootcmd_compatible() && !locked ? "true" : "false",
+           locked ? "true" : "false", reason);
 #else
   snprintf(reply, sizeof(reply), "{\"status\":\"ok\",\"default\":\"%s\",\"can_change\":%s,\"locked\":%s,\"reason\":\"%s\"}",
-           active, bootcmd_compatible() && !partial_update_lock ? "true" : "false",
-           partial_update_lock ? "true" : "false",
-           partial_update_lock ? "partial_update" : (!bootcmd_compatible() ? "custom_bootcmd" : ""));
+           active, bootcmd_compatible() && !locked ? "true" : "false",
+           locked ? "true" : "false", reason);
 #endif
+ }
  free(check); free(page); free(storage); answer(response, 200, reply);
 }
 

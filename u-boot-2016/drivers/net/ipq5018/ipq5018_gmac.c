@@ -324,16 +324,21 @@ static void ipq5018_enable_gephy(void)
 
 static int ipq5018_s17c_Link_Update(struct ipq_eth_dev *priv)
 {
+	int raw;
 	uint16_t phy_data;
 	int status = 1;
 
 	for(int i = 0;
 		i < priv->gmac_board_cfg->switch_port_count; ++i){
-		phy_data = ipq_mdio_read(
+		raw = ipq_mdio_read(
 			priv->gmac_board_cfg->switch_port_phy_address[i],
 			0x11,
 			NULL);
 
+		if (raw < 0 || raw >= 0xffff)
+			continue;
+
+		phy_data = (uint16_t)raw;
 		if (phy_data == 0x50)
 			continue;
 
@@ -364,8 +369,8 @@ static int ipq5018_phy_link_update(struct eth_device *dev)
 	struct ipq_eth_dev *priv = dev->priv;
 	u8 status = 1;
 	struct phy_ops *phy_get_ops;
-	fal_port_speed_t speed;
-	fal_port_duplex_t duplex;
+	fal_port_speed_t speed = FAL_SPEED_BUTT;
+	fal_port_duplex_t duplex = FAL_HALF_DUPLEX;
 	char *lstatus[] = {"up", "Down"};
 	char *dp[] = {"Half", "Full"};
 	int speed_clock1 = 0, speed_clock2 = 0;
@@ -398,10 +403,13 @@ static int ipq5018_phy_link_update(struct eth_device *dev)
 
 			status = phy_get_ops->phy_get_link_status(priv->mac_unit,
 				 priv->phy_address);
-			phy_get_ops->phy_get_speed(priv->mac_unit,
-				 priv->phy_address, &speed);
-			phy_get_ops->phy_get_duplex(priv->mac_unit,
-				 priv->phy_address, &duplex);
+			if (status == 0) {
+				if (phy_get_ops->phy_get_speed(priv->mac_unit,
+					 priv->phy_address, &speed) != 0 ||
+				    phy_get_ops->phy_get_duplex(priv->mac_unit,
+					 priv->phy_address, &duplex) != 0)
+					status = 1;
+			}
 		}
 
 		if (priv->sfp_tx_gpio) {
@@ -412,7 +420,7 @@ static int ipq5018_phy_link_update(struct eth_device *dev)
 							   &speed, &duplex);
 		}
 
-		switch (speed) {
+		if (status == 0) switch (speed) {
 		case FAL_SPEED_10:
 			speed_clock1 = 9;
 			speed_clock2 = 9;
@@ -465,8 +473,12 @@ static int ipq5018_phy_link_update(struct eth_device *dev)
 
 	if (status) {
 		/* No PHY link is alive */
-		if (priv->ipq_swith == 0 && phy_get_ops == NULL)
+		if (!priv->gmac_board_cfg->rtl8367s_switch_enable &&
+		    !priv->sfp_tx_gpio &&
+		    priv->ipq_swith == 0 && phy_get_ops == NULL) {
 			printf("Link status/Get speed/Get duplex not mapped\n");
+			return -ENODEV;
+		}
 		return -1;
 	}
 
@@ -510,8 +522,10 @@ int ipq_eth_init(struct eth_device *dev, bd_t *this)
 		}
 	}
 #endif
-	if(ipq5018_phy_link_update(dev) < 0) {
-		return -1;
+	{
+		int link_ret = ipq5018_phy_link_update(dev);
+		if (link_ret < 0)
+			return link_ret;
 	}
 
 	priv->next_rx = 0;
@@ -775,24 +789,34 @@ static int QCA8337_switch_init(ipq_gmac_board_cfg_t *gmac_cfg)
 	for (int port = 0;
 		port < gmac_cfg->switch_port_count;
 		++port) {
-		u32 phy_val;
+		int phy_val;
 		/* phy powerdown */
-		ipq_mdio_write(
+		if (ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			0x0,
 			0x0800
-			);
+			) < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		phy_val = ipq_mdio_read(
 				gmac_cfg->switch_port_phy_address[port],
 				0x3d,
 				NULL
 				);
+		if (phy_val < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		phy_val &= ~0x0040;
-		ipq_mdio_write(
+		if (ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			0x3d,
-			phy_val
-			);
+			(u16)phy_val
+			) < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		/*
 		* PHY will stop the tx clock for a while when link is down
 		* en_anychange  debug port 0xb bit13 = 0  //speed up link down tx_clk
@@ -803,12 +827,19 @@ static int QCA8337_switch_init(ipq_gmac_board_cfg_t *gmac_cfg)
 				0xb,
 				NULL
 				);
+		if (phy_val < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		phy_val &= ~0x2400;
-		ipq_mdio_write(
+		if (ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			0xb,
-			phy_val
-			);
+			(u16)phy_val
+			) < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		mdelay(100);
 	}
 	if (ipq_athrs17_init(gmac_cfg) != 0){
@@ -818,22 +849,25 @@ static int QCA8337_switch_init(ipq_gmac_board_cfg_t *gmac_cfg)
 	for (int port = 0;
 		port < gmac_cfg->switch_port_count;
 		++port) {
-		ipq_mdio_write(
+		if (ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			MII_ADVERTISE,
 			ADVERTISE_ALL | ADVERTISE_PAUSE_CAP | ADVERTISE_PAUSE_ASYM
-			);
+			) < 0 ||
 		/* phy reg 0x9, b10,1 = Prefer multi-port device (master) */
-		ipq_mdio_write(
+		    ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			MII_CTRL1000,
 			(0x0400|ADVERTISE_1000FULL)
-			);
-		ipq_mdio_write(
+			) < 0 ||
+		    ipq_mdio_write(
 			gmac_cfg->switch_port_phy_address[port],
 			MII_BMCR,
 			BMCR_RESET | BMCR_ANENABLE
-			);
+			) < 0) {
+			printf("QCA_8337 switch init failed\n");
+			return 0;
+		}
 		mdelay(100);
 	}
 	return 1;
@@ -891,13 +925,70 @@ static void mdio_init(void)
 		printf("MDIO Failed to init for GMAC1\n");
 }
 
+#define IPQ5018_PHY_ID_MAX_ATTEMPTS	20
+#define IPQ5018_PHY_ID_RETRY_DELAY_MS	50
+
+static bool ipq5018_phy_id_valid(uint32_t phy_id, int id1, int id2,
+				 int expect_s17c)
+{
+	if (id1 < 0 || id2 < 0 || id1 > 0xffff || id2 > 0xffff)
+		return false;
+	if (expect_s17c)
+		return phy_id == QCA_8337;
+	if (id1 == 0x0000 || id1 == 0xffff ||
+	    id2 == 0x0000 || id2 == 0xffff ||
+	    phy_id == 0x00000000U || phy_id == 0xffffffffU)
+		return false;
+	return true;
+}
+
+static uint32_t ipq5018_read_phy_id(int unit, int phy_addr, int expect_s17c,
+				    int max_attempts)
+{
+	uint32_t phy_chip_id = 0xffffffffU;
+	int attempt;
+
+	if (max_attempts < 1)
+		max_attempts = 1;
+
+	for (attempt = 0; attempt < max_attempts; attempt++) {
+		int id1, id2;
+
+		if (unit) {
+			id1 = ipq_mdio_read(phy_addr, QCA_PHY_ID1, NULL);
+			id2 = ipq_mdio_read(phy_addr, QCA_PHY_ID2, NULL);
+		} else {
+			id1 = ipq5018_mdio_read(phy_addr, QCA_PHY_ID1, NULL);
+			id2 = ipq5018_mdio_read(phy_addr, QCA_PHY_ID2, NULL);
+		}
+
+		if (id1 >= 0 && id2 >= 0 && id1 <= 0xffff && id2 <= 0xffff)
+			phy_chip_id = ((uint32_t)id1 << 16) | (uint32_t)id2;
+		else
+			phy_chip_id = 0xffffffffU;
+
+		if (ipq5018_phy_id_valid(phy_chip_id, id1, id2, expect_s17c)) {
+			if (attempt > 0)
+				printf("GMAC%d: PHY ID 0x%08x ready after %d retry(s)\n",
+				       unit, phy_chip_id, attempt);
+			return phy_chip_id;
+		}
+
+		if (attempt + 1 < max_attempts)
+			mdelay(IPQ5018_PHY_ID_RETRY_DELAY_MS);
+	}
+
+	return phy_chip_id;
+}
+
 int ipq_gmac_init(ipq_gmac_board_cfg_t *gmac_cfg)
 {
 	struct eth_device *dev[CONFIG_IPQ_NO_MACS];
 	bool registered[CONFIG_IPQ_NO_MACS] = { false };
 	uchar enet_addr[CONFIG_IPQ_NO_MACS * 6];
 	int i;
-	uint32_t phy_chip_id, phy_chip_id1, phy_chip_id2;
+	int any_registered = 0;
+	uint32_t phy_chip_id;
 	uint32_t phy_mode = 0x70;
 	int ret;
 
@@ -988,26 +1079,17 @@ int ipq_gmac_init(ipq_gmac_board_cfg_t *gmac_cfg)
 			phy_chip_id = 0;
 		} else
 #endif
-		if (gmac_cfg->unit){
-			phy_chip_id1 = ipq_mdio_read(
-					ipq_gmac_macs[i]->phy_address,
-					QCA_PHY_ID1,
-					NULL);
-			phy_chip_id2 = ipq_mdio_read(
-					ipq_gmac_macs[i]->phy_address,
-					QCA_PHY_ID2,
-					NULL);
-			phy_chip_id = (phy_chip_id1 << 16) | phy_chip_id2;
-		} else {
-			phy_chip_id1 = ipq5018_mdio_read(
-					ipq_gmac_macs[i]->phy_address,
-					QCA_PHY_ID1,
-					NULL);
-			phy_chip_id2 = ipq5018_mdio_read(
-					ipq_gmac_macs[i]->phy_address,
-					QCA_PHY_ID2,
-					NULL);
-			phy_chip_id = (phy_chip_id1 << 16) | phy_chip_id2;
+		{
+			int expect_s17c = gmac_cfg->unit && gmac_cfg->ipq_swith &&
+					  !gmac_cfg->phy_external_link;
+			int max_attempts = gmac_cfg->sfp_tx_gpio ? 1 :
+					   IPQ5018_PHY_ID_MAX_ATTEMPTS;
+
+			phy_chip_id = ipq5018_read_phy_id(
+				gmac_cfg->unit,
+				ipq_gmac_macs[i]->phy_address,
+				expect_s17c,
+				max_attempts);
 		}
 #if defined(CONFIG_H3C_RTL8367S_SGMII)
 		if (gmac_cfg->rtl8367s_switch_enable) {
@@ -1062,7 +1144,8 @@ int ipq_gmac_init(ipq_gmac_board_cfg_t *gmac_cfg)
 					ppe_uniphy_mode_set(gmac_cfg->sfp_mode,
 							    phy_mode);
 				} else {
-					printf("GMAC%d:Invalid PHY ID \n", i);
+					printf("GMAC%d:Invalid PHY ID (0x%08x)\n",
+					       i, phy_chip_id);
 				}
 				break;
 		}
@@ -1074,6 +1157,18 @@ int ipq_gmac_init(ipq_gmac_board_cfg_t *gmac_cfg)
 			ipq_gmac_macs[i]->ipq_swith =
 				QCA8337_switch_init(gmac_cfg);
 		}
+		if (!gmac_cfg->rtl8367s_switch_enable &&
+		    !ipq_gmac_macs[i]->sfp_tx_gpio &&
+		    !ipq_gmac_macs[i]->ipq_swith &&
+		    !ipq_gmac_macs[i]->ops) {
+			printf("GMAC%d: PHY/switch unavailable, skipping eth%d\n",
+			       gmac_cfg->unit, i);
+			free(dev[i]);
+			dev[i] = NULL;
+			free(ipq_gmac_macs[i]);
+			ipq_gmac_macs[i] = NULL;
+			continue;
+		}
 		/* Tx/Rx Descriptor initialization */
 		ret = ipq_gmac_tx_rx_desc_ring(dev[i]->priv);
 		if (ret == -1) {
@@ -1084,9 +1179,13 @@ int ipq_gmac_init(ipq_gmac_board_cfg_t *gmac_cfg)
 		ret = eth_register(dev[i]);
 		if (ret)
 			goto init_failed;
+		/* Keep eth1 bound to eth1addr even if eth0 failed to probe.
+		 * eth_register() assigns dense indices in registration order. */
+		dev[i]->index = i;
 		registered[i] = true;
+		any_registered = 1;
 	}
-	return 0;
+	return any_registered ? 0 : -ENODEV;
 
 init_failed:
 	for (i = 0; i < IPQ5018_GMAC_PORT; i++) {

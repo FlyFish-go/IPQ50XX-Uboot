@@ -53,6 +53,7 @@ static struct mtd_info mtd = { 0x10000, 0x1000, 0x100, 0x20 };
 static struct mtd_info nand_info[1] = {{ 0x10000, 0x1000, 0x100, 0x20 }};
 static unsigned char flash[0x10000], input[0x3000];
 static int open_calls, close_calls, erase_calls, write_calls, read_calls;
+static int reboot_lock, reboot_lock_armed_during_mibib;
 static int bad_at = -1, erase_error_at = -1, write_error_at = -1;
 static int short_write, read_error_at = -1, short_read, tamper_at = -1;
 static int read_euclean, active, fail_memory, fail_address;
@@ -79,8 +80,10 @@ static int allowed_name(const char *name) {
 void *memalign(size_t align, size_t size) { void *p=NULL; alloc_size=size; if(alias_scratch) return scratch_area; if(posix_memalign(&p,align,size)) return NULL; return p; }
 int is_load_addr_valid(uintptr_t addr) { return !fail_address && (addr==(uintptr_t)input || (alias_scratch && addr==(uintptr_t)scratch_area)); }
 int is_memory_region_available(uintptr_t addr, size_t size) { return !fail_memory && (addr==(uintptr_t)input || (alias_scratch && addr==(uintptr_t)scratch_area)) && size<=sizeof(input); }
+int rt3_flash_reboot_required(void) { return reboot_lock; }
+void rt3_flash_require_reboot(void) { reboot_lock=1; if(active && opened_name && !strcmp(opened_name,"0:MIBIB")) reboot_lock_armed_during_mibib=1; }
 int rt3_named_nand_write_window_open(struct mtd_info *m,const char *name,u64 off,u64 size) {
- open_calls++; if(active || (m!=&mtd && m!=&nand_info[0]) || !allowed_name(name) || off!=expected_offset || size!=expected_size) return -EROFS;
+ open_calls++; if(reboot_lock || active || (m!=&mtd && m!=&nand_info[0]) || !allowed_name(name) || off!=expected_offset || size!=expected_size) return -EROFS;
  active=1; opened_name=name; window_mtd=m; old_flags=m->flags; m->flags|=MTD_WRITEABLE; return 0;
 }
 void rt3_fw_write_window_close(void) { if(active) { window_mtd->flags=old_flags; active=0; close_calls++; } }
@@ -143,11 +146,21 @@ int main(void) {
  /* Every current SMEM NAND0 name reaches the same exact-window writer. */
  for(i=0;i<sizeof(names)/sizeof(names[0]);i++) {
   memset(flash,0x00,sizeof(flash)); read_euclean=(i==0);
+  reboot_lock=0; reboot_lock_armed_during_mibib=0;
   C(rt3_named_nand_write_partition(&mtd,names[i],0x1000,0x2000,(uintptr_t)input,0x123,1)==0);
   C(opened_name==names[i] && close_calls==(int)i+1 && !active && mtd.flags==0x20);
   C(!memcmp(flash+0x1000,input,0x123));
   for(unsigned j=0x123;j<0x2000;j++) C(flash[0x1000+j]==0xff);
   C(alloc_size==2*mtd.writesize);
+  if(!strcmp(names[i],"0:MIBIB")) {
+   int eb=erase_calls, wb=write_calls, ob=open_calls;
+   C(reboot_lock==1 && reboot_lock_armed_during_mibib==1);
+   C(rt3_named_nand_write_partition(&mtd,"0:BOOTCONFIG",0x1000,0x2000,(uintptr_t)input,0x123,1)==-EROFS);
+   C(erase_calls==eb && write_calls==wb && open_calls==ob && !active);
+   reboot_lock=0;
+  } else {
+   C(reboot_lock==0);
+  }
  }
  { int eb=erase_calls, wb=write_calls, rb=read_calls;
  C(rt3_named_nand_write_partition(&mtd,"0:ART",0x1000,0x2000,(uintptr_t)input,sizeof(input),1)==-EINVAL);
@@ -209,13 +222,22 @@ int main(void) {
  }
  {
   char *argv2[]={(char *)"flasherase",(char *)"0:MIBIB"};
-  int before_e=erase_calls, before_w=write_calls, before_r=read_calls;
+  char *argv_after[]={(char *)"flash",(char *)"0:BOOTCONFIG",addr,(char *)"123"};
+  int before_e=erase_calls, before_w=write_calls, before_r=read_calls, before_o;
   setup_command(SMEM_BOOT_QSPI_NAND_FLASH);
+  reboot_lock=0; reboot_lock_armed_during_mibib=0;
   memset(flash,0x00,sizeof(flash));
   C(do_flash(NULL,0,2,argv2)==CMD_RET_SUCCESS);
   C(!strcmp(opened_name,"0:MIBIB") && erase_calls==before_e+2);
   C(write_calls==before_w && read_calls>before_r);
   C(!legacy_run_calls);
+  /* 0:MIBIB erase armed reboot_lock before erasing, completed all blocks, and
+   * now blocks subsequent flash commands before opening any window. */
+  C(reboot_lock==1 && reboot_lock_armed_during_mibib==1);
+  before_e=erase_calls; before_w=write_calls; before_o=open_calls;
+  C(do_flash(NULL,0,4,argv_after)==-EROFS);
+  C(erase_calls==before_e && write_calls==before_w && open_calls==before_o);
+  reboot_lock=0;
  }
  {
   char *argv2[]={(char *)"flash",(char *)"0:ART"};

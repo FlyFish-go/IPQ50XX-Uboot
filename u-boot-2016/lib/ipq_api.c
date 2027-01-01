@@ -75,6 +75,7 @@ void ipq_gpio_init(void)
 // httpd 触发检测（按键、环境变量、9008 模式）
 // =============================================================================
 
+#ifndef CONFIG_H3C_RAM_RESCUE
 typedef struct {
 	const char *name;
 	unsigned int gpio;
@@ -217,6 +218,7 @@ static bool is_any_button_pressed_for_enough_time(void)
 
 	return false;
 }
+#endif /* !CONFIG_H3C_RAM_RESCUE */
 
 static bool failsafe_env_exists(void)
 {
@@ -292,8 +294,21 @@ void do_httpd_check(void)
 	/* D web preview is entered explicitly after selecting eth1 in autoboot. */
 	return;
 #else
-	if (check_9008_mode_and_failsafe_env() ||
-		is_any_button_pressed_for_enough_time()) {
+	bool env_or_9008 = check_9008_mode_and_failsafe_env();
+	bool button_web = false;
+
+#ifndef CONFIG_H3C_RAM_RESCUE
+	if (!env_or_9008)
+		button_web = is_any_button_pressed_for_enough_time();
+#endif
+
+	if (env_or_9008 || button_web) {
+#ifdef CONFIG_H3C_RELEASE_SYSTEM_DEFAULT
+		if (button_web)
+			h3c_boot_button_recovery();
+		else
+			h3c_boot_recovery();
+#else
 #ifdef CONFIG_TARGET_IPQ5018_H3C_HW_C
 		/* RESET recovery runs before C's autoboot selects the LAN link. */
 		if (setenv("ethact", "eth1")) {
@@ -302,6 +317,7 @@ void do_httpd_check(void)
 		}
 #endif
 		run_command("httpd", 0);
+#endif
 		cli_loop();
 	}
 #endif

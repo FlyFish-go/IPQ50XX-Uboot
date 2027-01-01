@@ -24,6 +24,10 @@ int h3c_boot_mesh_gpio(enum h3c_boot_board board);
 /* Release must stay stable this many 10 ms samples (pinhole RESET slips). */
 #define H3C_BOOT_RELEASE_SAMPLES 20
 enum h3c_boot_action h3c_boot_decide(const struct h3c_boot_inputs *inputs);
+/* Allow LAN-first fallback to WAN (eth0) only for explicit physical-button
+ * web rescue on boards that permit it; never unattended or on HW-D. */
+int h3c_boot_allow_wan_fallback(enum h3c_boot_board board,
+ const struct h3c_boot_inputs *inputs);
 int h3c_boot_load_failed(int result);
 /* Persist a physical default rootfs slot (0 = lower extent) through the
  * rescue page's BOOTCONFIG transaction. 0 changed, 2 already default,
@@ -37,6 +41,7 @@ enum h3c_blink_action h3c_boot_blink_action(int blinks, int dual_layout, int sin
 #ifndef H3C_BOOT_POLICY_HOST_TEST
 void h3c_release_autoboot(void);
 void h3c_boot_recovery(void);
+void h3c_boot_button_recovery(void);
 int h3c_release_reset_held(void);
 #endif
 #endif

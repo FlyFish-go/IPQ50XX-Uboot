@@ -68,14 +68,20 @@ struct rig {
 
 static int rig_init(struct rig *r)
 {
-	size_t len;
-	uint8_t *bc0 = fixture("field-bc0.bin", &len), *bc1 = fixture("field-bc1.bin", &len);
+	size_t n0, n1, len;
+	uint8_t *bc0 = fixture("field-bc0.bin", &n0), *bc1 = fixture("field-bc1.bin", &n1);
 	uint8_t *oem = fixture("hwd-any-slot-20261024/mtd16.bin", &len);
 	uint8_t *old = malloc(APPSBL_SIZE);
 
 	memset(r, 0, sizeof(*r));
-	if (!bc0 || !bc1 || !oem || !old)
+	if (!bc0 || !bc1 || !oem || !old || n0 != BC_SIZE || n1 != BC_SIZE || len != SLOT_SIZE) {
+		fprintf(stderr, "Cannot set up NAND fixture (field-bc0.bin, field-bc1.bin, hwd-any-slot-20261024/mtd16.bin)\n");
+		free(bc0);
+		free(bc1);
+		free(oem);
+		free(old);
 		return -1;
+	}
 	memset(old, 0xff, APPSBL_SIZE);
 	for (uint32_t i = 0; i < 600000; i++)
 		old[i] = (uint8_t)(i * 7 + 3);	/* stands for the OEM APPSBL */
@@ -161,7 +167,8 @@ int main(void)
 	}
 
 	/* Happy path. */
-	CHECK(!rig_init(&r), "rig");
+	if (rig_init(&r))
+		return 1;
 	bb_inst_plan(&r.in, cand, mbn, mbn_len, &plan);
 	CHECK(plan.code == BB_INST_READY, "plan: %s", bb_inst_code_str(plan.code));
 	/* Field BOOTCONFIG: APPSBL selector 0, so 0:APPSBL (lower) is active. */
@@ -181,7 +188,8 @@ int main(void)
 	rig_free(&r);
 
 	/* First (inactive) copy fails: the active copy must be untouched. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	orig_active = malloc(APPSBL_SIZE);
 	memcpy(orig_active, r.appsbl[0]->data, APPSBL_SIZE);
 	r.appsbl[1]->fail_write_at = 5;
@@ -194,7 +202,8 @@ int main(void)
 	rig_free(&r);
 
 	/* Second copy fails: first is complete, BOOTCONFIG unchanged. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	r.appsbl[0]->fail_erase_at = 3;
 	bb_inst_plan(&r.in, cand, mbn, mbn_len, &plan);
 	CHECK(bb_inst_commit(&r.in, &plan) == BB_INST_WRITE_SECOND, "second fail: %s",
@@ -211,7 +220,8 @@ int main(void)
 	free(orig_active);
 
 	/* Conflicting APPSBL selectors: never guess an inactive copy. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	*(uint32_t *)(r.bc[1]->data + 28 + 20 * 3) = 1;
 	bb_inst_plan(&r.in, cand, mbn, mbn_len, &plan);
 	CHECK(plan.code == BB_INST_BOOTCONFIG, "conflicting selectors: %s",
@@ -223,7 +233,8 @@ int main(void)
 	rig_free(&r);
 
 	/* Selector 1: fail writing the lower inactive copy, preserve upper active. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	for (int i = 0; i < 2; i++)
 		*(uint32_t *)(r.bc[i]->data + 28 + 20 * 3) = 1;
 	bb_inst_plan(&r.in, cand, mbn, mbn_len, &plan);
@@ -238,7 +249,8 @@ int main(void)
 	/* Field unit after an OEM online upgrade: selector 1 and SBL has swapped
 	 * the names, so "0:APPSBL" is the upper copy (0x640000). BB2-R7 refused
 	 * this with bad_partitions; it must plan the lower copy first. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	for (int i = 0; i < 2; i++)
 		*(uint32_t *)(r.bc[i]->data + 28 + 20 * 3) = 1;
 	r.appsbl[0]->f.offset = 0x640000;
@@ -258,7 +270,8 @@ int main(void)
 
 	/* Invalid and missing APPSBL selectors must not default to zero. */
 	for (int mode = 0; mode < 2; mode++) {
-		rig_init(&r);
+		if (rig_init(&r))
+			return 1;
 		for (int i = 0; i < 2; i++) {
 			if (mode)
 				r.bc[i]->data[12 + 20 * 3] = 'x';
@@ -272,7 +285,8 @@ int main(void)
 	}
 
 	/* Refusals. */
-	rig_init(&r);
+	if (rig_init(&r))
+		return 1;
 	mbn[1000] ^= 1;
 	bb_inst_plan(&r.in, cand, mbn, mbn_len, &plan);
 	CHECK(plan.code == BB_INST_PAYLOAD, "corrupt payload: %s", bb_inst_code_str(plan.code));

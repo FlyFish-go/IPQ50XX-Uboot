@@ -20,11 +20,10 @@
 #include <malloc.h>
 #include <net/httpd.h>
 #include <failsafe_env_text.h>
+#include <h3c_ethaddr.h>
+#include <search.h>
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 #include <rt3000_b_env.h>
-#endif
-#ifdef CONFIG_H3C_IPQ5018_COMMON
-#include <search.h>
 #endif
 
 #include "modules.h"
@@ -35,9 +34,9 @@
 
 #define ENV_NAME_MAX_LEN 128
 
-#ifdef CONFIG_H3C_IPQ5018_COMMON
 DECLARE_GLOBAL_DATA_PTR;
 
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 static struct failsafe_env_text_buffer *failsafe_env_current_text;
 
 static int failsafe_env_append_entry(ENTRY *entry)
@@ -117,10 +116,8 @@ static int failsafe_env_get_form_value(struct httpd_request *request,
 		return -EINVAL;
 	if (n > max_len)
 		return -E2BIG;
-#ifdef CONFIG_H3C_IPQ5018_COMMON
 	if (memchr(v->data, '\0', n))
 		return -EINVAL;
-#endif
 
 	buf = malloc(n + 1);
 	if (!buf)
@@ -141,6 +138,11 @@ static char *failsafe_env_export_text(size_t *out_len)
 
 	if (out_len)
 		*out_len = 0;
+#ifdef CONFIG_ENV_RANGE
+	if (CONFIG_ENV_RANGE <= (loff_t)offsetof(env_t, data) ||
+	    (size_t)CONFIG_ENV_RANGE > sizeof(*envbuf))
+		return NULL;
+#endif
 
 	envbuf = malloc(sizeof(*envbuf));
 	if (!envbuf)
@@ -179,15 +181,14 @@ static char *failsafe_env_export_text(size_t *out_len)
 	free(envbuf);
 	return out;
 }
-
 #endif /* generic fixed-size ENV export */
 
-#ifdef CONFIG_H3C_IPQ5018_COMMON
 static bool failsafe_env_ram_ready(void)
 {
 	return (gd->flags & GD_FLG_ENV_READY) && env_htab.table;
 }
 
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 static char *failsafe_env_export_ram_text(size_t *out_len)
 {
 	struct failsafe_env_text_buffer text;
@@ -229,8 +230,330 @@ static char *failsafe_env_export_ram_text(size_t *out_len)
 		*out_len = text.len;
 	return out;
 }
+#endif /* H3C shared RAM ENV read path */
 
-#endif /* A/B shared RAM ENV read path */
+/* MAC and device identity variables preserved across reset and protected on delete/import. */
+#define FAILSAFE_ENV_MAC_COUNT 6
+#define FAILSAFE_ENV_PERSIST_ID_COUNT 9
+#define FAILSAFE_ENV_PLATFORM_ID_COUNT 5
+
+static const char * const failsafe_env_mac_names[FAILSAFE_ENV_MAC_COUNT] = {
+	"ethaddr", "eth1addr", "eth2addr", "eth3addr", "eth4addr", "eth5addr",
+};
+
+static const char * const failsafe_env_persist_id_names[FAILSAFE_ENV_PERSIST_ID_COUNT] = {
+	"serial#", "sn", "SN", "board_id", "hw_ver", "device_id", "product_id", "model", "productname",
+};
+
+static const char * const failsafe_env_platform_id_names[FAILSAFE_ENV_PLATFORM_ID_COUNT] = {
+	"machid", "flash_type", "soc_hw_version", "soc_version_major", "soc_version_minor",
+};
+
+struct failsafe_env_identity_snapshot {
+	char *mac[FAILSAFE_ENV_MAC_COUNT];
+	char *persist_id[FAILSAFE_ENV_PERSIST_ID_COUNT];
+	char *platform_id[FAILSAFE_ENV_PLATFORM_ID_COUNT];
+};
+
+static int failsafe_env_name_identity(const char *name)
+{
+	unsigned int i;
+
+	if (!name)
+		return 0;
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++)
+		if (!strcmp(name, failsafe_env_persist_id_names[i]))
+			return 1;
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++)
+		if (!strcmp(name, failsafe_env_platform_id_names[i]))
+			return 1;
+	return 0;
+}
+
+static int failsafe_env_name_mac_or_identity(const char *name)
+{
+	return h3c_env_is_ethaddr_name(name) || failsafe_env_name_identity(name);
+}
+
+static int failsafe_env_set_value_allowed(const char *name, const char *value)
+{
+	if (!name || !value)
+		return 0;
+	if (h3c_env_is_ethaddr_name(name))
+		return h3c_mac_str_is_valid_factory_write(value);
+	/* In U-Boot, setenv(name, "") deletes the variable; block backdoor deletes. */
+	if (failsafe_env_name_identity(name) && value[0] == '\0')
+		return 0;
+	return 1;
+}
+
+static int failsafe_env_has_rescue_temp_mac(void)
+{
+	unsigned int i;
+
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+		const char *value = getenv(failsafe_env_mac_names[i]);
+
+		if (value && h3c_mac_str_is_nonpersistent(value))
+			return 1;
+	}
+	return 0;
+}
+
+static int failsafe_env_identity_capture(struct failsafe_env_identity_snapshot *snap)
+{
+	unsigned int i;
+
+	memset(snap, 0, sizeof(*snap));
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+		const char *value = getenv(failsafe_env_mac_names[i]);
+		if (value) {
+			snap->mac[i] = strdup(value);
+			if (!snap->mac[i])
+				goto fail;
+		}
+	}
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++) {
+		const char *value = getenv(failsafe_env_persist_id_names[i]);
+		if (value) {
+			snap->persist_id[i] = strdup(value);
+			if (!snap->persist_id[i])
+				goto fail;
+		}
+	}
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++) {
+		const char *value = getenv(failsafe_env_platform_id_names[i]);
+		if (value) {
+			snap->platform_id[i] = strdup(value);
+			if (!snap->platform_id[i])
+				goto fail;
+		}
+	}
+	return 0;
+fail:
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+		free(snap->mac[i]);
+		snap->mac[i] = NULL;
+	}
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++) {
+		free(snap->persist_id[i]);
+		snap->persist_id[i] = NULL;
+	}
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++) {
+		free(snap->platform_id[i]);
+		snap->platform_id[i] = NULL;
+	}
+	return -ENOMEM;
+}
+
+static void failsafe_env_identity_free(struct failsafe_env_identity_snapshot *snap)
+{
+	unsigned int i;
+
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++)
+		free(snap->mac[i]);
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++)
+		free(snap->persist_id[i]);
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++)
+		free(snap->platform_id[i]);
+}
+
+static int failsafe_env_restore_one(const char *name, const char *saved)
+{
+	const char *current = getenv(name);
+
+	/* Deleting an already absent key reports failure in this U-Boot.
+	 * A preserved absent key needs no mutation. */
+	if ((!current && !saved) ||
+	    (current && saved && !strcmp(current, saved)))
+		return 0;
+	return setenv(name, saved) ? -EIO : 0;
+}
+
+static int failsafe_env_identity_restore(const struct failsafe_env_identity_snapshot *snap)
+{
+	unsigned int i;
+	unsigned char base_mac[6], derived_mac[6];
+	char derived_str[18];
+	int base_factory = snap->mac[0] &&
+			   h3c_mac_str_parse(snap->mac[0], base_mac) == 0 &&
+			   h3c_mac_is_factory(base_mac);
+
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+		const char *target = snap->mac[i];
+
+		if (base_factory && i > 0 && target &&
+		    h3c_mac_str_is_nonpersistent(target)) {
+			if (i == 1) {
+				if (h3c_mac_derive_secondary(base_mac, derived_mac) != 0)
+					return -EIO;
+				h3c_mac_format_lower(derived_mac, derived_str);
+				target = derived_str;
+			} else {
+				target = NULL;
+			}
+		}
+		if (failsafe_env_restore_one(failsafe_env_mac_names[i], target))
+			return -EIO;
+	}
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++)
+		if (failsafe_env_restore_one(failsafe_env_persist_id_names[i], snap->persist_id[i]))
+			return -EIO;
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++)
+		if (failsafe_env_restore_one(failsafe_env_platform_id_names[i], snap->platform_id[i]))
+			return -EIO;
+	return 0;
+}
+
+static int failsafe_env_identity_import_check(const struct failsafe_env_identity_snapshot *snap)
+{
+	unsigned int i;
+	unsigned char cur_base[6], old_mac[6], new_mac[6], derived[6];
+	char derived_str[18];
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+	unsigned char old_base[6];
+	int old_base_factory = 0;
+
+	if (snap->mac[0] && h3c_mac_str_parse(snap->mac[0], old_base) == 0 &&
+	    h3c_mac_is_factory(old_base))
+		old_base_factory = 1;
+#endif
+
+	for (i = 0; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+		const char *old_val = snap->mac[i];
+		const char *new_val = getenv(failsafe_env_mac_names[i]);
+		const char *cur_base_val = getenv("ethaddr");
+		int cur_base_factory = cur_base_val &&
+				       h3c_mac_str_parse(cur_base_val, cur_base) == 0 &&
+				       h3c_mac_is_factory(cur_base);
+		int old_is_nonpersist = old_val && h3c_mac_str_is_nonpersistent(old_val);
+		int old_is_factory = old_val &&
+				     h3c_mac_str_parse(old_val, old_mac) == 0 &&
+				     h3c_mac_is_factory(old_mac);
+
+		if (new_val) {
+			if (h3c_mac_str_is_rescue_temp(new_val))
+				return -EACCES;
+			if (h3c_mac_str_parse(new_val, new_mac) != 0)
+				return -EPERM;
+			if (h3c_mac_is_placeholder(new_mac)) {
+				/*
+				 * Never accept placeholder primary ethaddr. Stock OEM backups
+				 * may carry placeholder eth1addr=00:11:22:33:44:56 alongside a
+				 * real factory ethaddr: preserve an existing real address or
+				 * derive a safe factory secondary MAC without zeroing the NIC.
+				 */
+				if (i == 0 || !cur_base_factory)
+					return -EPERM;
+				if (old_is_factory) {
+					if (setenv(failsafe_env_mac_names[i], old_val))
+						return -EIO;
+					continue;
+				}
+				if (i == 1) {
+					if (h3c_mac_derive_secondary(cur_base, derived) != 0)
+						return -EPERM;
+					h3c_mac_format_lower(derived, derived_str);
+					if (setenv("eth1addr", derived_str))
+						return -EIO;
+					continue;
+				}
+				if (setenv(failsafe_env_mac_names[i], NULL))
+					return -EIO;
+				continue;
+			}
+			if (!h3c_mac_is_factory(new_mac))
+				return -EPERM;
+			if (old_is_factory && memcmp(old_mac, new_mac, 6))
+				return -EPERM;
+		} else {
+			if (i == 0) {
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+				if (old_is_nonpersist || old_is_factory)
+					return -EPERM;
+#else
+				if (old_val && h3c_mac_str_is_rescue_temp(old_val))
+					return -EPERM;
+				if (old_is_factory) {
+					/* Non-H3C ART injects RAM MACs while OEM ENV backups omit them. */
+					if (setenv("ethaddr", old_val))
+						return -EIO;
+					continue;
+				}
+#endif
+				continue;
+			}
+			if (old_is_factory) {
+#if !defined(CONFIG_H3C_IPQ5018_COMMON) && !defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+				/* Non-H3C ART injects RAM MACs while OEM ENV backups omit them. */
+				if (setenv(failsafe_env_mac_names[i], old_val))
+					return -EIO;
+				continue;
+#else
+				/* Allow restoring an OEM backup that stores only ethaddr when
+				 * eth1addr in RAM was auto-derived from ethaddr. Keep eth1addr
+				 * alive in RAM for the active network interface. */
+				if (i == 1 && old_base_factory && cur_base_factory &&
+				    !memcmp(cur_base, old_base, 6)) {
+					unsigned char next_mac[6];
+
+					h3c_mac_next(old_base, next_mac);
+					if (!memcmp(old_mac, next_mac, 6) ||
+					    (h3c_mac_derive_secondary(old_base, derived) == 0 &&
+					     !memcmp(old_mac, derived, 6))) {
+						if (setenv("eth1addr", old_val))
+							return -EIO;
+						continue;
+					}
+				}
+				return -EPERM;
+#endif
+			}
+			/* Exiting rescue/placeholder eth1addr with a restored factory ethaddr:
+			 * derive a safe factory eth1addr so the active NIC does not stay stale. */
+			if (i == 1 && old_is_nonpersist && cur_base_factory) {
+				if (h3c_mac_derive_secondary(cur_base, derived) != 0)
+					return -EPERM;
+				h3c_mac_format_lower(derived, derived_str);
+				if (setenv("eth1addr", derived_str))
+					return -EIO;
+			}
+		}
+	}
+
+	for (i = 0; i < FAILSAFE_ENV_PERSIST_ID_COUNT; i++) {
+		const char *old_val = snap->persist_id[i];
+		const char *new_val = getenv(failsafe_env_persist_id_names[i]);
+
+		if (old_val && (!new_val || strcmp(old_val, new_val)))
+			return -EPERM;
+	}
+
+	for (i = 0; i < FAILSAFE_ENV_PLATFORM_ID_COUNT; i++) {
+		const char *old_val = snap->platform_id[i];
+		const char *new_val = getenv(failsafe_env_platform_id_names[i]);
+
+		if (!old_val)
+			continue;
+		if (new_val) {
+			if (strcmp(old_val, new_val))
+				return -EPERM;
+		} else {
+			/* Runtime platform identity omitted by a stock backup: keep current. */
+			if (setenv(failsafe_env_platform_id_names[i], old_val))
+				return -EIO;
+		}
+	}
+
+	return 0;
+}
+
+typedef int (*rt3_env_mutator_fn)(void *arg);
+
+struct rt3_env_pair {
+	const char *name;
+	const char *value;
+};
 
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 #define RT3_ENV_PROTECTED_COUNT 6
@@ -238,8 +561,6 @@ static char *failsafe_env_export_ram_text(size_t *out_len)
 static const char * const rt3_env_protected_names[RT3_ENV_PROTECTED_COUNT] = {
 	"bootcmd", "bootargs", "bootdelay", "ethact", "mtdparts", "mtdids",
 };
-
-typedef int (*rt3_env_mutator_fn)(void *arg);
 
 struct rt3_env_protected_snapshot {
 	char *value[RT3_ENV_PROTECTED_COUNT];
@@ -351,6 +672,7 @@ static int rt3_env_protected_restore(const struct rt3_env_protected_snapshot *sn
 	}
 	return 0;
 }
+#endif /* CONFIG_H3C_IPQ5018_COMMON */
 
 static env_t *rt3_env_snapshot(void)
 {
@@ -358,10 +680,15 @@ static env_t *rt3_env_snapshot(void)
 
 	if (!failsafe_env_ram_ready())
 		return NULL;
-	snapshot = (env_t *)memalign(ARCH_DMA_MINALIGN, CONFIG_ENV_SIZE);
+#ifdef CONFIG_ENV_RANGE
+	if (CONFIG_ENV_RANGE <= (loff_t)offsetof(env_t, data) ||
+	    (size_t)CONFIG_ENV_RANGE > sizeof(*snapshot))
+		return NULL;
+#endif
+	snapshot = (env_t *)memalign(ARCH_DMA_MINALIGN, sizeof(*snapshot));
 	if (!snapshot)
 		return NULL;
-	memset(snapshot, 0, CONFIG_ENV_SIZE);
+	memset(snapshot, 0, sizeof(*snapshot));
 	if (env_export(snapshot) ||
 	    crc32(0, snapshot->data, ENV_SIZE) != snapshot->crc) {
 		free(snapshot);
@@ -372,10 +699,42 @@ static env_t *rt3_env_snapshot(void)
 
 static int rt3_env_rollback_ram(env_t *snapshot)
 {
+	size_t pos = 0;
+
 	/* env_import returns one on a complete import, zero on CRC/import failure. */
-	if (env_import((const char *)snapshot, 1) != 1) {
-		printf("%s ENV RAM rollback failed\\n", RT3_ENV_BOARD_LABEL);
-		return -EIO;
+	if (env_import((const char *)snapshot, 1) != 1 ||
+	    !failsafe_env_ram_ready()) {
+		printf("%s ENV RAM rollback failed\n", RT3_ENV_BOARD_LABEL);
+		return -EFAULT;
+	}
+	/* Verify every exported key survived import (catches partial himport_r OOM). */
+	while (pos < (size_t)ENV_SIZE && snapshot->data[pos] != '\0') {
+		size_t end = pos;
+		size_t eq;
+
+		while (end < (size_t)ENV_SIZE && snapshot->data[end] != '\0')
+			end++;
+		if (end == (size_t)ENV_SIZE)
+			break;
+		eq = pos;
+		while (eq < end && snapshot->data[eq] != '=')
+			eq++;
+		if (eq > pos && eq + 1 < end && eq - pos <= ENV_NAME_MAX_LEN) {
+			char key[ENV_NAME_MAX_LEN + 1];
+			const char *val = (const char *)(snapshot->data + eq + 1);
+			const char *cur;
+
+			memcpy(key, snapshot->data + pos, eq - pos);
+			key[eq - pos] = '\0';
+			cur = getenv(key);
+			if (!cur || (!memchr(val, '\\', end - eq - 1) &&
+				     strcmp(cur, val) != 0)) {
+				printf("%s ENV RAM rollback incomplete for %s\n",
+				       RT3_ENV_BOARD_LABEL, key);
+				return -EFAULT;
+			}
+		}
+		pos = end + 1;
 	}
 	return 0;
 }
@@ -383,11 +742,19 @@ static int rt3_env_rollback_ram(env_t *snapshot)
 static int rt3_env_transaction(rt3_env_mutator_fn mutate, void *arg,
 			       int preserve_protected)
 {
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 	struct rt3_env_protected_snapshot protected;
+	int protected_freed = 0;
+#endif
+	struct failsafe_env_identity_snapshot identity;
+	int identity_freed = 0;
 	env_t *snapshot;
 	int ret, rollback_ret;
 
-#ifdef CONFIG_IPQ5018_ENV
+#if defined(CONFIG_IPQ40XX_ENV) || defined(CONFIG_IPQ807X_ENV) ||	\
+	defined(CONFIG_IPQ806X_ENV) || defined(CONFIG_IPQ5018_ENV) ||	\
+	defined(CONFIG_IPQ5332_ENV) || defined(CONFIG_IPQ6018_ENV) ||	\
+	defined(CONFIG_IPQ9574_ENV)
 	/* The IPQ backend is a runtime function pointer, including diagnostics. */
 	if (!saveenv)
 		return -EROFS;
@@ -395,48 +762,184 @@ static int rt3_env_transaction(rt3_env_mutator_fn mutate, void *arg,
 	snapshot = rt3_env_snapshot();
 	if (!snapshot)
 		return -ENOMEM;
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 	ret = rt3_env_protected_capture(&protected);
 	if (ret) {
 		free(snapshot);
 		return ret;
 	}
+#endif
+	ret = failsafe_env_identity_capture(&identity);
+	if (ret) {
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+		rt3_env_protected_free(&protected);
+#endif
+		free(snapshot);
+		return ret;
+	}
 	ret = mutate(arg);
-	if (ret >= 0 && preserve_protected)
-		ret = rt3_env_protected_restore(&protected) ? -EIO : ret;
-	if (ret >= 0 && !preserve_protected && !rt3_env_protected_equal(&protected))
-		ret = -EPERM;
+	if (ret >= 0 && preserve_protected) {
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+		if (rt3_env_protected_restore(&protected))
+			ret = -EIO;
+#endif
+		if (ret >= 0 && failsafe_env_identity_restore(&identity))
+			ret = -EIO;
+	}
+	if (ret == 2) {
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+		unsigned int i;
+
+		/*
+		 * Never allow an import to overwrite or inject protected boot
+		 * commands or partition mappings. If an OEM backup omits a
+		 * runtime-only protected variable (such as ethact), preserve
+		 * the current runtime value.
+		 */
+		for (i = 0; i < RT3_ENV_PROTECTED_COUNT; i++) {
+			const char *old_val = protected.value[i];
+			const char *new_val = getenv(rt3_env_protected_names[i]);
+
+			if (new_val) {
+				if (!old_val || strcmp(old_val, new_val)) {
+					ret = -EPERM;
+					break;
+				}
+			} else if (old_val) {
+				if (setenv(rt3_env_protected_names[i], old_val)) {
+					ret = -EIO;
+					break;
+				}
+			}
+		}
+#endif
+		if (ret == 2)
+			ret = failsafe_env_identity_import_check(&identity);
+	} else {
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+		if (ret >= 0 && !preserve_protected &&
+		    !rt3_env_protected_equal(&protected))
+			ret = -EPERM;
+#endif
+	}
 	if (ret == 1) {
 		ret = 0; /* Unchanged request: no flash write is necessary. */
 		goto done;
 	}
+	if (!ret) {
+		/*
+		 * If ethaddr is already a real factory address, clean any legacy
+		 * placeholder (00:11:22:33:44:55/56) in secondary MAC variables
+		 * before persistence while preserving real factory addresses.
+		 */
+		const char *base_val = getenv("ethaddr");
+		unsigned char base_mac[6], derived_mac[6];
+
+		if (base_val && h3c_mac_str_parse(base_val, base_mac) == 0 &&
+		    h3c_mac_is_factory(base_mac)) {
+			unsigned int i;
+
+			for (i = 1; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+				const char *v = getenv(failsafe_env_mac_names[i]);
+
+				if (!v || !h3c_mac_str_is_placeholder(v))
+					continue;
+				if (i == 1) {
+					char derived_str[18];
+
+					if (h3c_mac_derive_secondary(base_mac, derived_mac) != 0) {
+						ret = -EIO;
+						break;
+					}
+					h3c_mac_format_lower(derived_mac, derived_str);
+					if (setenv("eth1addr", derived_str)) {
+						ret = -EIO;
+						break;
+					}
+				} else if (setenv(failsafe_env_mac_names[i], NULL)) {
+					ret = -EIO;
+					break;
+				}
+			}
+		}
+	}
+	if (!ret && failsafe_env_has_rescue_temp_mac())
+		ret = -EACCES;
 	if (!ret) {
 		ret = slot_probe_env_broken() ? 1 : saveenv();
 		if (!ret)
 			goto done;
 		ret = -EIO;
 	}
+	/* Release snapshot metadata before RAM rollback to relieve heap pressure. */
+	failsafe_env_identity_free(&identity);
+	identity_freed = 1;
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+	rt3_env_protected_free(&protected);
+	protected_freed = 1;
+#endif
 	rollback_ret = rt3_env_rollback_ram(snapshot);
 	if (rollback_ret)
 		ret = rollback_ret;
 done:
-	rt3_env_protected_free(&protected);
+	if (!identity_freed)
+		failsafe_env_identity_free(&identity);
+#ifdef CONFIG_H3C_IPQ5018_COMMON
+	if (!protected_freed)
+		rt3_env_protected_free(&protected);
+#endif
 	free(snapshot);
 	return ret;
 }
-
-struct rt3_env_pair {
-	const char *name;
-	const char *value;
-};
 
 static int rt3_env_mutate_set(void *arg)
 {
 	struct rt3_env_pair *pair = arg;
 	const char *current = getenv(pair->name);
+	int is_ethaddr = !strcmp(pair->name, "ethaddr");
+	int replace_eth1 = is_ethaddr &&
+			   h3c_mac_str_is_nonpersistent(getenv("eth1addr"));
+	int clean_extra = 0;
+	unsigned int i;
 
-	if (current && !strcmp(current, pair->value))
+	if (is_ethaddr) {
+		for (i = 2; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+			if (h3c_mac_str_is_nonpersistent(getenv(failsafe_env_mac_names[i]))) {
+				clean_extra = 1;
+				break;
+			}
+		}
+	}
+	if (current && !strcmp(current, pair->value) && !replace_eth1 && !clean_extra)
 		return 1;
-	return setenv(pair->name, pair->value) ? -EIO : 0;
+	if (setenv(pair->name, pair->value))
+		return -EIO;
+	if (replace_eth1) {
+		unsigned char base_mac[6], derived_mac[6];
+		char derived_str[18];
+
+		/*
+		 * Never delete eth1addr on ethaddr recovery: U-Boot's on_ethaddr
+		 * callback zeroes dev->enetaddr on env_op_delete. Overwrite it
+		 * with a derived safe factory MAC instead.
+		 */
+		if (h3c_mac_str_parse(pair->value, base_mac) != 0 ||
+		    h3c_mac_derive_secondary(base_mac, derived_mac) != 0)
+			return -EINVAL;
+		h3c_mac_format_lower(derived_mac, derived_str);
+		if (setenv("eth1addr", derived_str))
+			return -EIO;
+	}
+	if (clean_extra) {
+		for (i = 2; i < FAILSAFE_ENV_MAC_COUNT; i++) {
+			const char *v = getenv(failsafe_env_mac_names[i]);
+
+			if (v && h3c_mac_str_is_nonpersistent(v) &&
+			    setenv(failsafe_env_mac_names[i], NULL))
+				return -EIO;
+		}
+	}
+	return 0;
 }
 
 static int rt3_env_mutate_unset(void *arg)
@@ -465,14 +968,45 @@ static int rt3_env_mutate_reset_all(void *arg)
 {
 	(void)arg;
 	set_default_env(NULL);
-	return 0;
+	return failsafe_env_ram_ready() ? 0 : -ENOMEM;
 }
 
 static int rt3_env_mutate_import(void *arg)
 {
-	return env_import((const char *)arg, 1) == 1 ? 0 : -EBADMSG;
+	const env_t *staged = (const env_t *)arg;
+	size_t pos = 0;
+
+	if (env_import((const char *)staged, 1) != 1 ||
+	    !failsafe_env_ram_ready())
+		return -EBADMSG;
+	/* Verify every imported key exists in RAM (catches partial himport_r OOM). */
+	while (pos < (size_t)ENV_SIZE && staged->data[pos] != '\0') {
+		size_t end = pos;
+		size_t eq;
+
+		while (end < (size_t)ENV_SIZE && staged->data[end] != '\0')
+			end++;
+		if (end == (size_t)ENV_SIZE)
+			break;
+		eq = pos;
+		while (eq < end && staged->data[eq] != '=')
+			eq++;
+		if (eq > pos && eq + 1 < end && eq - pos <= ENV_NAME_MAX_LEN &&
+		    staged->data[pos] != '#' && staged->data[pos] != ' ' &&
+		    staged->data[pos] != '\t') {
+			char key[ENV_NAME_MAX_LEN + 1];
+
+			memcpy(key, staged->data + pos, eq - pos);
+			key[eq - pos] = '\0';
+			if (!getenv(key))
+				return -ENOMEM;
+		}
+		pos = end + 1;
+	}
+	return 2;
 }
 
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 static int rt3_env_form_schema(struct httpd_request *request,
 			       const char * const *allowed, size_t allowed_count)
 {
@@ -502,14 +1036,26 @@ int failsafe_env_set_persistent(const char *name, const char *value)
 	struct rt3_env_pair pair;
 
 	if (!rt3_env_name_valid(name) || rt3_env_name_protected(name) ||
-	    !rt3_env_value_valid(value))
+	    !rt3_env_value_valid(value) ||
+	    !failsafe_env_set_value_allowed(name, value))
 		return -EINVAL;
 	pair.name = name;
 	pair.value = value;
 	return rt3_env_transaction(rt3_env_mutate_set, &pair, 0);
 }
+#elif defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+int failsafe_env_set_persistent(const char *name, const char *value)
+{
+	struct rt3_env_pair pair;
 
-#endif /* B-only persistent mutation helpers */
+	if (!name || strcmp(name, "ethaddr") ||
+	    !failsafe_env_set_value_allowed(name, value))
+		return -EINVAL;
+	pair.name = name;
+	pair.value = value;
+	return rt3_env_transaction(rt3_env_mutate_set, &pair, 0);
+}
+#endif /* persistent mutation helpers */
 
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 static void env_info_handler(enum httpd_uri_handler_status status,
@@ -590,9 +1136,9 @@ static void env_set_handler(enum httpd_uri_handler_status status,
 		struct httpd_response *response)
 {
 	int ret;
+	char *name = NULL, *value = NULL;
 #ifndef CONFIG_H3C_IPQ5018_COMMON
-	char *name = NULL, *value = NULL, *current_value = NULL;
-	bool changed = false;
+	struct rt3_env_pair pair;
 #endif
 
 	if (status != HTTP_CB_NEW)
@@ -601,10 +1147,16 @@ static void env_set_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 405, "method");
 		return;
 	}
+#ifdef CONFIG_ENV_RANGE
+	if (CONFIG_ENV_RANGE <= (loff_t)offsetof(env_t, data) ||
+	    (size_t)CONFIG_ENV_RANGE > sizeof(env_t)) {
+		failsafe_http_reply_text(response, 500, "invalid env size");
+		return;
+	}
+#endif
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 	{
 		static const char * const fields[] = { "name", "value" };
-		char *name = NULL, *value = NULL;
 		if (rt3_env_form_schema(request, fields, ARRAY_SIZE(fields)) ||
 		    failsafe_env_get_form_value(request, "name", &name,
 						ENV_NAME_MAX_LEN, false)) {
@@ -618,7 +1170,8 @@ static void env_set_handler(enum httpd_uri_handler_status status,
 			return;
 		}
 		if (!rt3_env_name_valid(name) || rt3_env_name_protected(name) ||
-		    !rt3_env_value_valid(value)) {
+		    !rt3_env_value_valid(value) ||
+		    !failsafe_env_set_value_allowed(name, value)) {
 			free(value);
 			free(name);
 			failsafe_http_reply_text(response, 403, "protected or invalid variable");
@@ -627,11 +1180,6 @@ static void env_set_handler(enum httpd_uri_handler_status status,
 		ret = failsafe_env_set_persistent(name, value);
 		free(value);
 		free(name);
-		if (!ret)
-			failsafe_http_reply_text(response, 200, "ok");
-		else
-			failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
-		return;
 	}
 #else
 	ret = failsafe_env_get_form_value(request, "name", &name,
@@ -647,30 +1195,37 @@ static void env_set_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 400, "bad value");
 		return;
 	}
-	current_value = getenv(name);
-	if (!current_value || strcmp(current_value, value))
-		if (!setenv(name, value))
-			changed = true;
-	if (changed)
-		ret = slot_probe_env_broken() ? 1 : saveenv();
-	else
-		ret = 0;
-	free(name);
+	if (!failsafe_env_set_value_allowed(name, value)) {
+		free(value);
+		free(name);
+		failsafe_http_reply_text(response, 403, "protected or invalid variable");
+		return;
+	}
+	pair.name = name;
+	pair.value = value;
+	ret = rt3_env_transaction(rt3_env_mutate_set, &pair, 0);
 	free(value);
+	free(name);
+#endif
 	if (!ret)
 		failsafe_http_reply_text(response, 200, "ok");
+	else if (ret == -EACCES)
+		failsafe_http_reply_text(response, 403,
+			"temporary rescue MAC cannot be persisted; set or restore factory ethaddr first");
+	else if (ret == -EFAULT)
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM rollback failed");
+	else if (ret == -ENOMEM)
+		failsafe_http_reply_text(response, 500, "no memory");
 	else
-		failsafe_http_reply_text(response, 500, "save failed");
-#endif
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
 }
+
 static void env_unset_handler(enum httpd_uri_handler_status status,
 		struct httpd_request *request,
 		struct httpd_response *response)
 {
 	int ret;
-#ifndef CONFIG_H3C_IPQ5018_COMMON
 	char *name = NULL;
-#endif
 
 	if (status != HTTP_CB_NEW)
 		return;
@@ -681,20 +1236,18 @@ static void env_unset_handler(enum httpd_uri_handler_status status,
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 	{
 		static const char * const fields[] = { "name" };
-		char *name = NULL;
 		if (rt3_env_form_schema(request, fields, ARRAY_SIZE(fields)) ||
 		    failsafe_env_get_form_value(request, "name", &name,
 						ENV_NAME_MAX_LEN, false)) {
 			failsafe_http_reply_text(response, 400, "bad name or fields");
 			return;
 		}
-		if (!rt3_env_name_valid(name) || rt3_env_name_protected(name)) {
+		if (!rt3_env_name_valid(name) || rt3_env_name_protected(name) ||
+		    failsafe_env_name_mac_or_identity(name)) {
 			free(name);
 			failsafe_http_reply_text(response, 403, "protected or invalid variable");
 			return;
 		}
-		ret = rt3_env_transaction(rt3_env_mutate_unset, name, 0);
-		free(name);
 	}
 #else
 	ret = failsafe_env_get_form_value(request, "name", &name,
@@ -703,17 +1256,27 @@ static void env_unset_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 400, "bad name");
 		return;
 	}
-	ret = setenv(name, NULL);
-	if (!ret)
-		ret = slot_probe_env_broken() ? 1 : saveenv();
-	free(name);
-#endif
-	if (ret) {
-		failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
+	if (failsafe_env_name_mac_or_identity(name)) {
+		free(name);
+		failsafe_http_reply_text(response, 403, "protected or invalid variable");
 		return;
 	}
-	failsafe_http_reply_text(response, 200, "ok");
+#endif
+	ret = rt3_env_transaction(rt3_env_mutate_unset, name, 0);
+	free(name);
+	if (!ret)
+		failsafe_http_reply_text(response, 200, "ok");
+	else if (ret == -EACCES)
+		failsafe_http_reply_text(response, 403,
+			"temporary rescue MAC cannot be persisted; set or restore factory ethaddr first");
+	else if (ret == -EFAULT)
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM rollback failed");
+	else if (ret == -ENOMEM)
+		failsafe_http_reply_text(response, 500, "no memory");
+	else
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
 }
+
 static void env_reset_all_handler(enum httpd_uri_handler_status status,
 		struct httpd_request *request,
 		struct httpd_response *response)
@@ -731,25 +1294,27 @@ static void env_reset_all_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 400, "unexpected fields");
 		return;
 	}
-	ret = rt3_env_transaction(rt3_env_mutate_reset_all, NULL, 1);
-#else
-	set_default_env(NULL);
-	ret = slot_probe_env_broken() ? 1 : saveenv();
 #endif
+	ret = rt3_env_transaction(rt3_env_mutate_reset_all, NULL, 1);
 	if (!ret)
 		failsafe_http_reply_text(response, 200, "ok");
+	else if (ret == -EACCES)
+		failsafe_http_reply_text(response, 403,
+			"temporary rescue MAC cannot be persisted; set or restore factory ethaddr first");
+	else if (ret == -EFAULT)
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM rollback failed");
+	else if (ret == -ENOMEM)
+		failsafe_http_reply_text(response, 500, "no memory");
 	else
 		failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
 }
+
 static void env_reset_single_handler(enum httpd_uri_handler_status status,
 		struct httpd_request *request,
 		struct httpd_response *response)
 {
 	int ret;
-#ifndef CONFIG_H3C_IPQ5018_COMMON
-	char *name, *current_value, *default_value;
-	bool changed = false;
-#endif
+	char *name = NULL;
 
 	if (status != HTTP_CB_NEW)
 		return;
@@ -760,20 +1325,18 @@ static void env_reset_single_handler(enum httpd_uri_handler_status status,
 #ifdef CONFIG_H3C_IPQ5018_COMMON
 	{
 		static const char * const fields[] = { "name" };
-		char *name = NULL;
 		if (rt3_env_form_schema(request, fields, ARRAY_SIZE(fields)) ||
 		    failsafe_env_get_form_value(request, "name", &name,
 						ENV_NAME_MAX_LEN, false)) {
 			failsafe_http_reply_text(response, 400, "bad name or fields");
 			return;
 		}
-		if (!rt3_env_name_valid(name) || rt3_env_name_protected(name)) {
+		if (!rt3_env_name_valid(name) || rt3_env_name_protected(name) ||
+		    failsafe_env_name_mac_or_identity(name)) {
 			free(name);
 			failsafe_http_reply_text(response, 403, "protected or invalid variable");
 			return;
 		}
-		ret = rt3_env_transaction(rt3_env_mutate_reset_single, name, 0);
-		free(name);
 	}
 #else
 	ret = failsafe_env_get_form_value(request, "name", &name,
@@ -782,47 +1345,43 @@ static void env_reset_single_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 400, "bad name");
 		return;
 	}
-	default_value = getenv_default(name);
-	if (!default_value) {
-		failsafe_http_reply_text(response, 406, "no default value");
+	if (failsafe_env_name_mac_or_identity(name)) {
 		free(name);
+		failsafe_http_reply_text(response, 403, "protected or invalid variable");
 		return;
 	}
-	current_value = getenv(name);
-	if (!current_value || strcmp(current_value, default_value))
-		if (!setenv(name, default_value))
-			changed = true;
-	if (changed)
-		ret = slot_probe_env_broken() ? 1 : saveenv();
-	else
-		ret = 0;
-	free(name);
 #endif
+	ret = rt3_env_transaction(rt3_env_mutate_reset_single, name, 0);
+	free(name);
 	if (ret == -ENOENT) {
 		failsafe_http_reply_text(response, 406, "no default value");
 		return;
 	}
 	if (!ret)
 		failsafe_http_reply_text(response, 200, "ok");
+	else if (ret == -EACCES)
+		failsafe_http_reply_text(response, 403,
+			"temporary rescue MAC cannot be persisted; set or restore factory ethaddr first");
+	else if (ret == -EFAULT)
+		failsafe_http_reply_text(response, 500, "save or verification failed; RAM rollback failed");
+	else if (ret == -ENOMEM)
+		failsafe_http_reply_text(response, 500, "no memory");
 	else
 		failsafe_http_reply_text(response, 500, "save or verification failed; RAM restored");
 }
+
 static void env_restore_handler(enum httpd_uri_handler_status status,
 		struct httpd_request *request,
 		struct httpd_response *response)
 {
-#ifndef CONFIG_H3C_IPQ5018_COMMON
-	struct httpd_form_value *envfile;
-	uint32_t crc;
-	env_t *envptr;
-	bool success = false;
-#else
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 	static const char * const fields[] = { "envfile" };
+#endif
 	struct httpd_form_value *envfile;
 	env_t *staged;
+	size_t env_blob_size;
 	uint32_t crc;
 	int ret;
-#endif
 
 	if (status != HTTP_CB_NEW)
 		return;
@@ -830,7 +1389,25 @@ static void env_restore_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 405, "method");
 		return;
 	}
+#ifdef CONFIG_ENV_RANGE
+	if (CONFIG_ENV_RANGE <= (loff_t)offsetof(env_t, data) ||
+	    (size_t)CONFIG_ENV_RANGE > sizeof(*staged)) {
+		failsafe_http_reply_text(response, 500, "invalid env size");
+		return;
+	}
+	env_blob_size = (size_t)CONFIG_ENV_RANGE;
+#else
+	env_blob_size = CONFIG_ENV_SIZE;
+	if (env_blob_size <= offsetof(env_t, data) || env_blob_size > sizeof(*staged)) {
+		failsafe_http_reply_text(response, 500, "invalid env size");
+		return;
+	}
+#endif
 #ifdef CONFIG_H3C_IPQ5018_COMMON
+	if (env_blob_size != CONFIG_ENV_SIZE) {
+		failsafe_http_reply_text(response, 500, "invalid env size");
+		return;
+	}
 	if (rt3_env_form_schema(request, fields, ARRAY_SIZE(fields))) {
 		failsafe_http_reply_text(response, 400, "bad file fields");
 		return;
@@ -842,18 +1419,33 @@ static void env_restore_handler(enum httpd_uri_handler_status status,
 		failsafe_http_reply_text(response, 400, "file must be exact 256 KiB ENV or 512 KiB APPSBLENV");
 		return;
 	}
-	staged = (env_t *)memalign(ARCH_DMA_MINALIGN, CONFIG_ENV_SIZE);
+#else
+	envfile = httpd_request_find_value(request, "envfile");
+	if (!envfile || !envfile->data || envfile->size < env_blob_size) {
+		failsafe_http_reply_text(response, 400, "bad file");
+		return;
+	}
+#endif
+	staged = (env_t *)memalign(ARCH_DMA_MINALIGN, sizeof(*staged));
 	if (!staged) {
 		failsafe_http_reply_text(response, 500, "no memory");
 		return;
 	}
-	memcpy(staged, envfile->data, CONFIG_ENV_SIZE);
+	memset(staged, 0, sizeof(*staged));
+	memcpy(staged, envfile->data, env_blob_size);
 	memcpy(&crc, &staged->crc, sizeof(crc));
 	if (crc32(0, staged->data, ENV_SIZE) != crc) {
 		free(staged);
 		failsafe_http_reply_text(response, 400, "bad crc");
 		return;
 	}
+	if (h3c_env_blob_has_rescue_temp_mac(staged->data, ENV_SIZE)) {
+		free(staged);
+		failsafe_http_reply_text(response, 400,
+			"restore contains temporary rescue MAC; refusing to persist");
+		return;
+	}
+#ifdef CONFIG_H3C_IPQ5018_COMMON
 	if (envfile->size == 2 * CONFIG_ENV_SIZE) {
 		ret = rt3_nand_env_tail_matches(envfile->data + CONFIG_ENV_SIZE,
 					       CONFIG_ENV_SIZE);
@@ -865,35 +1457,25 @@ static void env_restore_handler(enum httpd_uri_handler_status status,
 			return;
 		}
 	}
+#endif
 	ret = rt3_env_transaction(rt3_env_mutate_import, staged, 0);
 	free(staged);
 	if (!ret)
 		failsafe_http_reply_text(response, 200, "ok");
 	else if (ret == -EPERM)
-		failsafe_http_reply_text(response, 400, "restore changes protected boot or partition variables");
+		failsafe_http_reply_text(response, 400,
+			"restore changes protected boot, partition, MAC, or device identity variables");
+	else if (ret == -EACCES)
+		failsafe_http_reply_text(response, 400,
+			"restore contains temporary rescue MAC; refusing to persist");
+	else if (ret == -EFAULT)
+		failsafe_http_reply_text(response, 500, "restore or verification failed; RAM rollback failed");
+	else if (ret == -ENOMEM)
+		failsafe_http_reply_text(response, 500, "no memory");
 	else
 		failsafe_http_reply_text(response, 500, "restore or verification failed; RAM restored");
-#else
-	envfile = httpd_request_find_value(request, "envfile");
-	if (!envfile || !envfile->data) {
-		failsafe_http_reply_text(response, 400, "bad file");
-		return;
-	}
-	envptr = (env_t *)envfile->data;
-	memcpy(&crc, &envptr->crc, sizeof(crc));
-	if (crc32(0, envptr->data, ENV_SIZE) != crc) {
-		failsafe_http_reply_text(response, 400, "bad crc");
-		return;
-	}
-	if (env_import(envfile->data, 0))
-		if (!slot_probe_env_broken() && !saveenv())
-			success = true;
-	if (success)
-		failsafe_http_reply_text(response, 200, "ok");
-	else
-		failsafe_http_reply_text(response, 500, "restore failed");
-#endif
 }
+
 void env_register_uri_handlers(struct httpd_instance *inst)
 {
 	httpd_register_uri_handler(inst, "/env/list", &env_list_handler, NULL);

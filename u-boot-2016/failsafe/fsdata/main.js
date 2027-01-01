@@ -87,6 +87,13 @@ function isRt3000BProtectedEnvName(name, bPersistentMode) {
     return bPersistentMode && ["bootcmd", "bootargs", "bootdelay", "ethact", "mtdparts", "mtdids"].includes(name);
 }
 
+function isEnvIdentity(name) {
+    return /^eth[0-9]*addr$/.test(name) || [
+        "serial#", "sn", "SN", "board_id", "hw_ver", "device_id", "product_id", "model", "productname",
+        "machid", "flash_type", "soc_hw_version", "soc_version_major", "soc_version_minor"
+    ].includes(name);
+}
+
 function t(key) {
     const lang = APP_STATE.lang || "en";
 
@@ -563,6 +570,8 @@ class SidebarManager {
         link.className = "nav-link";
         link.href = item.path;
         link.setAttribute("data-nav-id", item.id);
+        if (['mac', 'oemdata'].includes(item.id) && !APP_STATE.sysinfo?.features?.[item.id])
+            link.style.display = 'none';
 
         // 文本标签
         const label = document.createElement("span");
@@ -1159,6 +1168,14 @@ const pageConfigs = {
  * 应用初始化
  * 注：该函数修改自项目：Yuzhii0718/bl-mt798x-dhcpd
  */
+function applyRescueFeatures(data) {
+    APP_STATE.sysinfo = data;
+    for (const key of ['mac', 'oemdata']) {
+        const link = document.querySelector('[data-nav-id="' + key + '"]');
+        if (link) link.style.display = data.features?.[key] === true ? '' : 'none';
+    }
+}
+
 function appInit(pageName) {
     // 初始化应用状态
     APP_STATE.page = pageName || "";
@@ -1168,6 +1185,25 @@ function appInit(pageName) {
     // 获取页面配置
     const config = pageConfigs[pageName] || { needUpload: false };
 
+    const gated = ['mac', 'oemdata'].includes(pageName);
+    if (gated && !APP_STATE.sysinfo) {
+        ensureSidebar();
+        fetch('/sysinfo', {cache: 'no-store'}).then(r => r.json()).then(data => {
+            applyRescueFeatures(data);
+            appInit(pageName);
+        }).catch(() => {
+            document.getElementById('m').textContent = APP_STATE.lang === 'zh-cn'
+                ? '读取设备信息失败，请刷新重试。' : 'Device information unavailable. Reload to retry.';
+            document.body.classList.add('ready');
+        });
+        return;
+    }
+    if (gated && APP_STATE.sysinfo.features?.[pageName] !== true) {
+        document.getElementById('m').textContent = APP_STATE.lang === 'zh-cn'
+            ? '当前机型不支持此操作。' : 'Unavailable on this board.';
+        document.body.classList.add('ready');
+        return;
+    }
     // 初始化上传组件（如果需要）
     if (config.needUpload) {
         const uploadManager = getUnifiedUploadManager();
@@ -1193,7 +1229,8 @@ function appInit(pageName) {
     // 执行页面特定的初始化
     if (config.init && typeof config.init === 'function') {
         config.init();
-    } else if (!APP_STATE.sysinfo) {
+    }
+    if (pageName !== "sysinfo" && !APP_STATE.sysinfo) {
         sysinfoManager.fetchAndStore();
     }
 
@@ -1906,8 +1943,8 @@ class FileUploadComponent {
         if (!Array.isArray(presets) || presets.length === 0 || !controls.isConnected) return;
         const hint = document.createElement('p');
         hint.textContent = zh
-            ? '请先备份 MIBIB、两份 BOOTCONFIG 和所有 rootfs。切表后重启进救援页，再按新布局刷系统。进入单槽前须将默认启动槽设为物理第 1 区。恢复原厂固件请先恢复原厂分区表。'
-            : 'Back up MIBIB, both BOOTCONFIG copies and all rootfs partitions. After changing the table, reboot into rescue and flash a system for the new layout. Select physical slot 1 as default before switching to a single slot. Restore the OEM table before flashing OEM firmware.';
+            ? '请先备份 MIBIB、两份 BOOTCONFIG 和所有 rootfs。切表后重启进救援页，再按新布局刷系统。恢复原厂固件请先恢复原厂分区表。'
+            : 'Back up MIBIB, both BOOTCONFIG copies and all rootfs partitions. After changing the table, reboot into rescue and flash a system for the new layout. Restore the OEM table before flashing OEM firmware.';
         controls.appendChild(hint);
         const family = APP_STATE.sysinfo?.board?.family;
         if (['HW-A', 'HW-B', 'HW-C', 'HW-D'].includes(family) && presets.some(({ id }) => id === 'xl')) {
@@ -1917,7 +1954,7 @@ class FileUploadComponent {
                 : 'XL takes over pdt_data, pdt_data_1, exp and plugin. Restore those partitions from backups when returning to OEM firmware.';
             controls.appendChild(oem);
         }
-        const vsLayout = presets.some(p => p.id === 'dual' && Number(p.rootfs_bytes) === 322 * 131072);
+        const vsLayout = presets.some(p => p.id === 'dual' && Number(p.rootfs_bytes) === 322 * 131072) && presets.some(p => p.id === 'xl');
         const warning = zh
             ? '116 MiB 会占用原厂 plugins 分区。请先备份整片 NAND。切回双系统仅恢复分区表，不会恢复数据。'
             : '116 MiB replaces the OEM plugins partition. Back up NAND first. Restoring the table does not restore data.';
@@ -1937,21 +1974,23 @@ class FileUploadComponent {
             button.className = 'button';
             button.textContent = labels[id];
             button.addEventListener('click', async () => {
-                if (this.isUploading) return;
+                if (this.isUploading || this.commitAttempted) return;
                 if (vsLayout && id === 'xl' && !window.confirm(warning)) return;
-                const selection = {};
-                this.mibibSelection = selection;
-                const selected = this.selectedFile;
+                this.isUploading = true;
+                this.commitToken = null;
+                this.selectedFile = null;
+                this.showElementAndHideOthers('loadingSpinner');
                 try {
                     const response = await fetch('/mibib/preset/' + id, { cache: 'no-store' });
                     if (!response.ok) throw new Error();
                     const data = await response.blob();
-                    if (controls.isConnected && !this.isUploading &&
-                        this.mibibSelection === selection && this.selectedFile === selected)
-                        this.handleFileSelect(new File([data], 'mibib-' + id + '.bin'));
+                    if (!controls.isConnected) return;
+                    if (data.size !== 524288 && data.size !== 1048576) throw new Error();
+                    this.isUploading = false;
+                    this.handleFileSelect(new File([data], 'mibib-' + id + '.bin'));
+                    this.upload({ id, label: labels[id] });
                 } catch (error) {
-                    if (controls.isConnected && !this.isUploading &&
-                        this.mibibSelection === selection && this.selectedFile === selected)
+                    if (controls.isConnected)
                         this.showError('upload', { type: 'mibib_preset_unavailable' });
                 }
             });
@@ -1964,6 +2003,7 @@ class FileUploadComponent {
      * 处理文件选择
      */
     handleFileSelect(file) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         this.commitToken = null;
         this.commitAttempted = false;
         this.selectedFile = file || null;
@@ -2118,7 +2158,59 @@ class FileUploadComponent {
     /**
      * 执行上传
      */
-    upload() {
+    // Only a built-in single-slot preset rejected by the device may offer
+    // this separate BOOTCONFIG write. Never infer a physical slot by name.
+    async retryPrimarySlot(file, error, preset) {
+        const current = () => this.selectedFile === file && this.container.isConnected;
+        const read = async path => {
+            const response = await fetch(path, { cache: 'no-store' });
+            if (!response.ok) throw new Error();
+            return response.json();
+        };
+        const zh = APP_STATE.lang === 'zh-cn';
+        let writing = false;
+        try {
+            const layout = await read('/boot/slots');
+            if (layout.mode !== 'dual' || layout.read_only !== false ||
+                    layout.default_supported === false || layout.environment_restored === false ||
+                    layout.slots.length !== 2) throw new Error();
+            const first = layout.slots.find(s => s.physical_index === 1);
+            const second = layout.slots.find(s => s.physical_index === 2);
+            if (!first || !second || !['rootfs', 'rootfs_1'].every(name =>
+                    first.name === name || second.name === name) ||
+                    !(Number(first.offset) > 0 && Number(first.offset) < Number(second.offset)) ||
+                    (first.slot !== undefined && first.slot !== 0)) throw new Error();
+            const saved = await read('/boot/default');
+            if (saved.locked !== false || saved.can_change !== true ||
+                    saved.default !== second.name) throw new Error();
+            if (!current()) return;
+            if (!confirm(zh ? '先将默认启动槽改为物理第 1 区并重新验证？取消后续更新也会保留此设置。'
+                : 'Set physical slot 1 as default and validate again? This change remains even if you cancel the partition update.')) {
+                this.isUploading = false;
+                this.handleFileSelect(null);
+                this.updateDropZoneText('');
+                this.showElementAndHideOthers('uploadSelector');
+                return;
+            }
+            const form = new FormData();
+            form.append('target', first.name);
+            writing = true;
+            const response = await fetch('/boot/default', { method: 'POST', body: form });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'ok' || result.default !== first.name)
+                throw new Error();
+            const verified = await read('/boot/default');
+            if (verified.locked !== false || verified.default !== first.name) throw new Error();
+            if (!current()) return;
+            this.isUploading = false;
+            this.upload({ ...preset, retried: true }); // One retry only. /write still requires Update.
+        } catch (e) {
+            if (current()) this.showError('upload', writing ? { type: 'mibib_slot_check' } : error);
+        }
+    }
+
+    upload(preset = null) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         if (this.options.pageName === 'mibib' && !is9008Mode()) {
             alert(t("mibib.not_9008"));
             return;
@@ -2179,10 +2271,23 @@ class FileUploadComponent {
                                     /^[0-9a-f]{64}$/.test(response.info.commit_token))
                                 this.commitToken = response.info.commit_token;
                             if (this.commitToken) this.commitAttempted = false;
+                            if (preset && this.options.pageName === 'ptable') {
+                                if (!this.commitToken) {
+                                    this.showError('upload', { type: 'mibib_invalid_preset' });
+                                    return;
+                                }
+                                response.info.name = preset.label;
+                            }
                             this.showSuccess('upload', response.info);
                             break;
                         case 'fail':
                             this.commitToken = null;
+                            if (this.options.pageName === 'ptable' && !preset?.retried &&
+                                    ['big', 'xl'].includes(preset?.id) &&
+                                    ['single_layout_needs_rootfs_selector_0', 'mibib_primary_slot_required'].includes(response.info?.type)) {
+                                this.showElementAndHideOthers('loadingSpinner');
+                                return this.retryPrimarySlot(uploadFile, response.info, preset);
+                            }
                             this.showError('upload', response.info);
                             break;
                         default:
@@ -2206,6 +2311,7 @@ class FileUploadComponent {
      * @param {boolean} autoRebootAfterSuccess - 操作成功后是否自动重启（仅对刷写更新类操作有效）
      */
     continue(autoRebootAfterSuccess) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         if (this.commitAttempted && !this.commitToken) return;
         const pageName = this.options.pageName;
         const isMibibPage = pageName === 'mibib';
@@ -3779,7 +3885,7 @@ const envManager = (() => {
         // 删除按钮
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
-        deleteBtn.disabled = protectedRow;
+        deleteBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));
         deleteBtn.className = 'button button-danger env-action-btn';
         deleteBtn.textContent = t('env.action.delete') || 'Delete';
         deleteBtn.dataset.action = 'delete';
@@ -3822,7 +3928,7 @@ const envManager = (() => {
         // 重置为默认值按钮（仅对已存在的变量显示）
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
-        resetBtn.disabled = protectedRow;
+        resetBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));
         resetBtn.className = 'button button-warn env-action-btn';
         resetBtn.textContent = t('env.action.reset_single') || 'Reset';
         resetBtn.dataset.action = 'reset';
@@ -6529,6 +6635,7 @@ const sysinfoManager = (() => {
                     return;
                 }
 
+                applyRescueFeatures(data);
                 renderData(data);
             }
         });
@@ -6544,7 +6651,7 @@ const sysinfoManager = (() => {
             timeout: 10000,
             done: function(responseText) {
                 try {
-                    APP_STATE.sysinfo = JSON.parse(responseText);
+                    applyRescueFeatures(JSON.parse(responseText));
                 } catch (e) {
                     // 静默失败，其他模块会检查 APP_STATE.sysinfo
                 }
@@ -7285,7 +7392,7 @@ const macManager = (() => {
             input.maxLength = 2;
             input.size = 2;
             input.className = "mac-byte-input";
-            input.value = bytes[i];
+            input.value = mac === "" ? "" : bytes[i];
             input.dataset.byteIndex = i;
             input.disabled = !macWritable;
             input.readOnly = true;
@@ -7706,9 +7813,10 @@ const macManager = (() => {
 
             // 解析 MAC 列表
             if (data && data.macs && Array.isArray(data.macs)) {
-                macList = data.macs;
+                const missing = macEnvBase && macWritable && data.available === false && !data.macs.length;
+                macList = missing ? [''] : data.macs;
                 renderTable(macList);
-                setStatus(t("mac.status.ready"));
+                setStatus(t(missing ? "mac.status.restore" : "mac.status.ready"), missing);
                 return data;
             } else {
                 throw new Error(t("mac.error.invalid_response"));
@@ -7858,6 +7966,7 @@ const I18N = (() => {
             "cdt.warn.2": t.en.warnDanger("CDT"),
             "ptable.title": "PTABLE UPDATE",
             "ptable.verified": "MIBIB was written and verified. Reboot into rescue before flashing a system for the new layout.",
+            "mibib_slot_check": "Check the default slot in System Information before continuing.",
             "mibib_preset_unavailable": "Could not load the built-in partition table.",
             "mibib_reboot_required": "Reboot into rescue first to load the new partition table.",
             "mibib_wrong_board_or_layout": "The NAND geometry, board identity or current layout cannot be verified.",
@@ -8004,9 +8113,10 @@ const I18N = (() => {
             "mac.warn.2": "These are just the raw MAC data in the partition; whether and how they are used is determined by the firmware.",
             "mac.warn.3": "After modification, the firmware needs to be reset or reflashed for the modified MAC address to be recognized.",
             "mac.warn.4": "Invalid MAC addresses may cause network issues.",
+            "mac.status.restore": "Enter this device’s MAC",
             "mac.warn.uboot.1": "This changes only U-Boot ethaddr in APPSBLENV; raw ART data is unchanged.",
             "mac.warn.uboot.2": "Other MAC fields stay unchanged. This does not establish which addresses OEM firmware uses.",
-            "mac.warn.uboot.3": "APPSBLENV is read back before success; running interfaces may need a restart.",
+            "mac.warn.uboot.3": "Check ethaddr after reboot.",
             "mac.warn.uboot.4": "Use one valid unicast base address. Invalid MAC addresses may cause network issues.",
             "mac.status.read_only": "Persistent MAC editing is unavailable.",
             "mac.status.verify_failed": "The saved U-Boot base MAC could not be confirmed by readback.",
@@ -8249,6 +8359,7 @@ const I18N = (() => {
             "cdt.warn.2": t["zh-cn"].warnDanger("CDT "),
             "ptable.title": "分区表更新",
             "ptable.verified": "MIBIB 写入和回读校验完成。请重启进救援页，再按新分区表刷入系统。",
+            "mibib_slot_check": "请先到系统信息核对默认启动槽。",
             "mibib_preset_unavailable": "读取内置分区表失败。",
             "mibib_reboot_required": "请先重启进救援页，使新的分区表生效。",
             "mibib_wrong_board_or_layout": "无法验证闪存几何、机型或当前分区表。",
@@ -8395,9 +8506,10 @@ const I18N = (() => {
             "mac.warn.2": "这些只是分区中的原始 MAC 数据，是否使用及如何使用均由固件决定。",
             "mac.warn.3": "修改后需重置或重刷固件才能识别修改后的 MAC 地址。",
             "mac.warn.4": "无效的 MAC 地址可能导致网络问题。",
+            "mac.status.restore": "请填写本机 MAC",
             "mac.warn.uboot.1": "\u6b64\u64cd\u4f5c\u53ea\u4fee\u6539 APPSBLENV \u4e2d U-Boot \u7684 ethaddr\uff0c\u4e0d\u4fee\u6539 ART \u539f\u59cb\u6570\u636e\u3002",
             "mac.warn.uboot.2": "\u5176\u4ed6 MAC \u5b57\u6bb5\u4fdd\u6301\u4e0d\u53d8\uff1b\u8fd9\u4e0d\u4ee3\u8868\u5df2\u786e\u8ba4 OEM \u56fa\u4ef6\u4f7f\u7528\u54ea\u4e9b\u5730\u5740\u3002",
-            "mac.warn.uboot.3": "APPSBLENV \u5199\u5165\u5e76\u8bfb\u56de\u6821\u9a8c\u540e\u624d\u62a5\u544a\u6210\u529f\uff1b\u8fd0\u884c\u4e2d\u7684\u7f51\u7edc\u63a5\u53e3\u53ef\u80fd\u9700\u8981\u91cd\u542f\u3002",
+            "mac.warn.uboot.3": "重启后核对 ethaddr。",
             "mac.warn.uboot.4": "\u4ec5\u586b\u5199\u4e00\u4e2a\u6709\u6548\u7684\u5355\u64ad\u57fa\u7840\u5730\u5740\uff1b\u65e0\u6548 MAC \u5730\u5740\u53ef\u80fd\u5f71\u54cd\u7f51\u7edc\u3002",
             "mac.status.read_only": "\u5f53\u524d\u4e0d\u652f\u6301\u6301\u4e45\u4fee\u6539 MAC\u3002",
             "mac.status.verify_failed": "\u65e0\u6cd5\u901a\u8fc7\u8bfb\u56de\u786e\u8ba4\u5df2\u4fdd\u5b58\u7684 U-Boot \u57fa\u7840 MAC\u3002",

@@ -17,7 +17,7 @@ static int erase_count, write_count, read_count, bad_count, open_count, close_co
 static uint64_t erase_log[16];
 static int fail_erase_at = -1, fail_write_at = -1, short_write_at = -1;
 static int fail_read_after_writes = -1, mismatch_read_after_writes = -1, fail_read_at = -1, short_read_at = -1, mismatch_read_at = -1;
-static int badblock_at = -1, open_fail, mutate_owner_on_open, mutate_layout_on_open;
+static int badblock_at = -1, open_fail, reboot_required, mutate_owner_on_open, mutate_layout_on_open;
 static int mutate_primary_after_first_close, mutate_layout_after_first_close;
 static int alloc_calls, fail_alloc_at = -1, window_active, mutate_flash_at_read = -1; static uint64_t mutate_flash_offset;
 static char *bootcmd_value = "bootipq";
@@ -74,6 +74,7 @@ void rt3_fw_write_window_close(void)
  if (close_count==1 && mutate_layout_after_first_close) qca_smem_flash_info.flash_secondary_type++;
 }
 int rt3_fw_write_window_close_status(void) { return 0; }
+int rt3_flash_reboot_required(void) { return reboot_required; }
 int mtd_erase(struct mtd_info *m, struct erase_info *e)
 {
  (void)m; if (!window_active) return -EPERM;
@@ -126,7 +127,7 @@ static void defaults_setup(int swapped,unsigned selector)
  erase_count=write_count=read_count=bad_count=open_count=close_count=alloc_calls=registered_count=0;
  memset(erase_log,0,sizeof(erase_log));fail_erase_at=fail_write_at=short_write_at=-1;
  fail_read_after_writes=mismatch_read_after_writes=fail_read_at=short_read_at=mismatch_read_at=badblock_at=mutate_flash_at_read=-1;
- open_fail=mutate_owner_on_open=mutate_layout_on_open=0;
+ open_fail=reboot_required=mutate_owner_on_open=mutate_layout_on_open=0;
  mutate_primary_after_first_close=mutate_layout_after_first_close=0;
  fail_alloc_at=-1;window_active=0;partial_update_lock=0;
  host_free(last_backup_snapshot);last_backup_snapshot=NULL;backup_snapshot_ready=0;
@@ -235,6 +236,19 @@ static int test_failures(void)
  defaults_setup(0,0);open_fail=1;CHECK(call_post("rootfs_1",&r)==409&&erase_count==0&&close_count==0);
  CHECK(!window_active&&open_count==close_count+1);
  defaults_setup(0,0);bootcmd_value="bootipq";CHECK(call_get(&r)==200&&strstr(r.data,"\"can_change\":true"));
+ /* After a MIBIB switch (rt3_flash_reboot_required), GET reports locked and
+  * POST/physical setter refuse before opening any write window. */
+ {
+  char shown[16];
+  defaults_setup(0,0);reboot_required=1;
+  CHECK(call_get(&r)==200&&strstr(r.data,"\"can_change\":false")&&
+        strstr(r.data,"\"locked\":true")&&strstr(r.data,"\"reason\":\"reboot_required\""));
+  CHECK(call_post("rootfs_1",&r)==409&&strstr(r.data,"reboot_required")&&
+        open_count==0&&erase_count==0&&write_count==0&&!partial_update_lock);
+  CHECK(rt3_boot_default_set_physical(1,shown)==1&&
+        open_count==0&&erase_count==0&&write_count==0&&!partial_update_lock);
+  reboot_required=0;
+ }
  return 0;
 }
 static int b_main(void)

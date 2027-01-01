@@ -11,12 +11,12 @@ The goal is to cover most IPQ50xx routers, but the maintainers have only a limit
 
 1. Collect information: the partition table, flash type, secure boot status, the stock dual-system method, and the serial and network ports.
 2. Write the model data: one data file per model in the repository's `site/devices/` directory. This site's model pages and install steps are generated from there.
-3. Produce an "Untested" build: for a RAM trial by people who can attach a TTL adapter only.
+3. Produce a trial build for a RAM trial by people who can attach a TTL adapter only.
 4. Verify on real hardware: someone who can attach a TTL adapter goes through the whole process. Only after the status becomes "Verified" or "Community-verified" is the model opened to ordinary users.
 
 ## How you can help
 
-- Do a RAM trial: if you own an "Untested" model and can attach a TTL adapter, follow the [RAM trial](/install/ram-trial) and submit a report. Nothing is written to flash; power off and the original is back.
+- Do a RAM trial: if you can attach a TTL adapter, follow the [RAM trial](/install/ram-trial) and submit a report. Nothing is written to flash; power off and the original is back.
 - Provide a way to get root: how to enable Telnet or SSH on your model's stock system. This is required for [In-system install](/install/shell).
 - Provide read-only information: output of `cat /proc/mtd` and `cat /sys/devices/system/qfprom/qfprom0/authenticate` from the stock command line, and output of `printenv` from stock U-Boot (obscure MAC addresses, serial numbers and passwords first).
 - Lend or donate a router: open an Issue to get in touch.

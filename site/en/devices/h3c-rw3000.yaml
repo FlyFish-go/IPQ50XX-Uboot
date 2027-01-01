@@ -1,5 +1,5 @@
 family: H3C NX30 family
-summary: 'H3C NX30 family. U-Boot v0.2.0 is released, with one file per hardware group and automatic flash type detection. No disassembly is needed: install with the BootBridge web tool in your browser.'
+summary: 'H3C NX30 family. BootBridge installs U-Boot {uboot}, with one file per hardware group and automatic flash type detection. No disassembly is needed: install with the BootBridge web tool in your browser.'
 hardware:
 - label: Hardware group
   value: HW-A, HW-B, HW-C or HW-D (detected automatically by BootBridge)
@@ -25,10 +25,10 @@ recovery:
 - If this project's U-Boot is installed, the rescue page can write backed-up partitions back.
 - If the bootloader itself is damaged, you need a TTL serial console or a programmer. First contact the maintainer in the QQ group 1131957442.
 links:
-- text: New BootBridge (install v0.2.0 directly)
+- text: New BootBridge (install {uboot} directly)
   url: /bootbridge/
-- text: v0.2.0 release notes
-  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.2.0
+- text: v0.4.1 release notes
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.1
 - text: 'Matching firmware: QSDK 11.5'
   url: https://github.com/FlyFish-go/H3C-RT3000-Product-R1/releases
 - text: 'Matching firmware: OpenWrt + NSS'

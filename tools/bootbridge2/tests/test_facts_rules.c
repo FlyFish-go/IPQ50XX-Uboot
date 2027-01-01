@@ -97,6 +97,10 @@ static int build(const struct sample *s, struct bb_facts *f)
 
 	memset(f, 0, sizeof(*f));
 	snprintf(f->layout, sizeof(f->layout), "nx30");
+	if (!strcmp(s->want_board, "A")) {
+		f->env_crc_ok = 1;
+		snprintf(f->productname, sizeof(f->productname), "RT3000");
+	}
 	bb_facts_parse_dt_model(f, s->model);
 	bb_facts_parse_kmsg(f, s->kmsg);
 	f->mtd_ecc_strength = s->ecc;
@@ -193,6 +197,19 @@ static void test_refusals(const struct bb_rules *r)
 	f.mtd_ecc_strength = 6;
 	bb_rules_decide(r, &f, &d);
 	CHECK(d.code == BB_DEC_NO_CANDIDATE, "ecc 6: %s", bb_decide_str(d.code));
+
+	/* Issue #6: NX54-EU on 40 MiB layout=nx30 + MP03.1 must never match HW-A. */
+	if (!build(&samples[0], &f)) {
+		snprintf(f.productname, sizeof(f.productname), "NX54-EU");
+		bb_rules_decide(r, &f, &d);
+		CHECK(d.code == BB_DEC_NO_BOARD && !d.cand,
+		      "NX54-EU refused on HW-A: %s", bb_decide_str(d.code));
+		snprintf(f.productname, sizeof(f.productname), "RT3000");
+		f.env_crc_ok = 0;
+		bb_rules_decide(r, &f, &d);
+		CHECK(d.code == BB_DEC_NO_BOARD && !d.cand,
+		      "bad ENV refused on HW-A: %s", bb_decide_str(d.code));
+	}
 }
 
 static void test_ambiguity(void)

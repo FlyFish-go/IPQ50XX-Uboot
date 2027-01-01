@@ -29,6 +29,13 @@ fs.mkdirSync(SHOTS, { recursive: true });
     const problems = [];
     page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
     page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+    await page.addInitScript(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: (t) => { window.__copied.push(String(t)); return Promise.resolve(); } },
+      });
+    });
     await page.goto(BASE + '/index.html');
     ok(model + ': page boots', await page.isHidden('#boot-fail'));
     if (model === 'NX54' && NX54 === 'hidden') {
@@ -48,8 +55,26 @@ fs.mkdirSync(SHOTS, { recursive: true });
     if (model === 'NX54') ok('NX54: no testing badge', !(await page.locator('[data-model="NX54"]').textContent()).includes('测试中'));
     await page.click('[data-model="' + model + '"]');
     if (model === 'NX54') ok('NX54: selected model shows the rescue fix version',
-      (await page.textContent('body')).includes('v0.3.1-nx54.1'));
+      (await page.textContent('body')).includes(await page.evaluate(() => window.BB_CATALOG.meta.nx54Uboot)));
     await page.click('[data-act="next"]');
+    if (model === 'NX30') {
+      const testSn = '219801A2W31234567890';
+      await page.route('https://magic.h3c.com/smarthomeback/rest/ihomers/getGwBestVerNew', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ retCode: 0, gwBestVer: 'NX30V100R012' }) }));
+      await page.fill('#sn', testSn);
+      await page.click('[data-act="sn-check"]');
+      await page.waitForSelector('#cmdtext', { timeout: 10000 });
+      for (const [tab, marker] of [['ps51', 'Invoke-RestMethod'], ['sh', 'curl']]) {
+        await page.click('[data-tab="' + tab + '"]');
+        const shown = await page.textContent('#cmdtext');
+        await page.evaluate(() => { window.__copied = []; });
+        await page.click('[data-copy="cmd"]');
+        const copied = await page.evaluate(() => window.__copied[window.__copied.length - 1] || '');
+        ok('NX30: copy command (' + tab + ') copies rendered command',
+          copied === shown && copied.includes(testSn) && copied.includes(marker));
+      }
+    }
     if (model === 'NX54') ok('NX54: official firmware via external link (R014 no longer on H3C)',
       await page.locator('a[href="https://wwaok.lanzouv.com/i0YGW4ih0ijc"]').count() === 1 &&
       await page.locator('#sn').count() === 0);
@@ -57,8 +82,16 @@ fs.mkdirSync(SHOTS, { recursive: true });
     await page.waitForSelector('.result.ok, .result.err', { timeout: 120000 });
     ok(model + ': official firmware accepted', await page.isVisible('.result.ok'));
     await page.click('[data-act="next"]');
-    if (model === 'NX54') ok('NX54: passwordless login guidance', (await page.textContent('body')).includes('原厂登录页只有'));
-    await page.click('[data-act="toggle-up"]');
+    if (model === 'NX54') {
+      const step3Text = await page.textContent('.bb-current');
+      ok('NX54: step 3 says no stock upgrade needed (consistent with guide)',
+        step3Text.includes('不用先升级') && !step3Text.includes('必须先升级') &&
+        await page.locator('[data-act="toggle-up"]').count() === 0 &&
+        !(await page.locator('[data-act="next"]').isDisabled()));
+      ok('NX54: passwordless login guidance', step3Text.includes('原厂登录页只有'));
+    } else {
+      await page.click('[data-act="toggle-up"]');
+    }
     await page.click('[data-act="next"]');
     if (model === 'RC3000') await page.screenshot({ path: path.join(SHOTS, 'generate-ready.png') });
     const [dl] = await Promise.all([

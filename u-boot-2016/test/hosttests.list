@@ -76,3 +76,8 @@ run  test/slot_xiaomi_hosttest.sh
 run  test/s17c_vlan_hosttest.sh
 run  test/slot_once_hosttest.sh
 run  test/slot_probe_kver_hosttest.sh
+run  test/rescue_features_hosttest.sh
+run  test/nx54_net_reliability_hosttest.py
+run  test/env_identity_rollback_hosttest.sh
+run  test/h3c_ethaddr_rescue_hosttest.sh
+run  test/rax_mac_hosttest.sh

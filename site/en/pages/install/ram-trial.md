@@ -1,11 +1,11 @@
 ---
 title: "RAM trial"
-description: "For testers of untested models: load U-Boot into RAM and run it once, without writing flash. Power off and everything is back to normal."
+description: "Load U-Boot into RAM and run it once, without writing flash. Power off and everything is back to normal."
 ---
 
 # RAM trial
 
-Nobody has run this project's U-Boot on real hardware yet for "Untested" models. A RAM trial loads the U-Boot into RAM and runs it once: it never writes flash, and powering off restores the original state. A board needs a trial report before it can be marked "Verified".
+A RAM trial runs U-Boot from memory. Power off to return to the original system.
 
 <p class="caution">A successful trial does not mean you can flash it. It only gives the board its first feedback from real hardware. Do not write U-Boot to flash until a maintainer confirms the change to "Verified".</p>
 
@@ -19,14 +19,14 @@ Each model page has steps written for that model. You can copy the commands dire
 
 - A working TTL serial connection. For wiring, logic level and computer setup, see [TTL serial install](/install/ttl);
 - A computer as the TFTP server, connected to the router's LAN port with an Ethernet cable, with the computer's IP set to `192.168.1.2`;
-- The trial file for your model, `<build name>-untested-ram.uimg`. The download method is in the table at the top of the model page.
+- The trial file for your model (`<build name>-ram.uimg`). The exact filename and download method are in the table at the top of the model page.
 
 ## Rough steps
 
 1. Interrupt the stock U-Boot: when you see `Hit any key to stop autoboot` after power-on, press Enter;
 2. Note the device tree address: `printenv fdtcontroladdr`. If the variable is missing, look at the `fdt_blob` line in `bdinfo`. It differs by model. Do not copy someone else's address;
 3. Transfer the file and boot it (replace the last line with your address). You must use `bootm` here. The stock U-Boot does not allow jumping directly to a program in RAM;
-4. Check that the new U-Boot starts: the serial console shows this project's boot messages, plus a line `UNTESTED BOARD: not verified on hardware`;
+4. Check that the new U-Boot starts: the serial console shows this project's boot messages (builds with `-untested` also print `UNTESTED BOARD: not verified on hardware`);
 5. Open the rescue page: press Enter once more during the new U-Boot countdown, enter `httpd`, and open `http://192.168.1.1` in a browser (a private window is recommended; see [Enter the rescue page](/use/rescue));
 6. Power off and on again: the router boots the stock system as before.
 
@@ -35,7 +35,7 @@ The commands for step 3:
 ```
 setenv ipaddr 192.168.1.1
 setenv serverip 192.168.1.2
-tftpboot 0x44000000 <build name>-untested-ram.uimg
+tftpboot 0x44000000 <build name>-ram.uimg
 bootm 0x44000000 - <address from the previous step>
 ```
 

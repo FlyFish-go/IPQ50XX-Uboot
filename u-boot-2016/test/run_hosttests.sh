@@ -41,5 +41,9 @@ for t in test/*_hosttest.py test/*_hosttest.sh; do
   echo "FAIL $t :: not registered in test/hosttests.list" >> "$out/result"; fail=$((fail+1))
 done
 echo "pass=$pass fail=$fail skip=$skipped" >> "$out/result"
-cat "$out/result" > "$result"
+if [[ $result == /dev/stdout ]]; then
+  cat "$out/result"
+else
+  cat "$out/result" > "$result"
+fi
 [[ $fail == 0 ]]

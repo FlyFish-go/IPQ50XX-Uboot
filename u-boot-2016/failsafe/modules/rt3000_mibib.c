@@ -284,6 +284,62 @@ static rt3_mibib_u32 rootfs_base(const rt3_mibib_u8 *table)
 	return start;
 }
 
+static rt3_mibib_u32 rootfs_end(const rt3_mibib_u8 *table)
+{
+	const rt3_mibib_u8 *primary = find_entry(table, "rootfs");
+	const rt3_mibib_u8 *secondary = find_entry(table, "rootfs_1");
+	rt3_mibib_u32 end;
+
+	if (!primary)
+		return 0;
+	end = le32(primary + 16) + le32(primary + 20);
+	if (secondary) {
+		rt3_mibib_u32 alt = le32(secondary + 16) + le32(secondary + 20);
+
+		if (alt > end)
+			end = alt;
+	}
+	return end;
+}
+
+/* Expected physical flash start for a non-rootfs entry in live SMEM.
+ * When SBL booted a backup copy of a 0:* / 0:*_1 boot pair, SMEM swaps the two
+ * names (placing the base name at the higher offset). The MIBIB on flash must
+ * always keep the base name at the lower offset and _1 at the higher offset. */
+static rt3_mibib_u32 live_physical_start(const rt3_mibib_u8 *live,
+					 const rt3_mibib_u8 *entry)
+{
+	char peer_name[16];
+	const rt3_mibib_u8 *peer;
+	const char *name = (const char *)entry;
+	size_t len = strlen(name);
+	rt3_mibib_u32 start = le32(entry + 16), peer_start;
+	int is_backup;
+
+	if (strncmp(name, "0:", 2) || len < 3)
+		return start;
+	is_backup = len > 2 && !strcmp(name + len - 2, "_1");
+	if (is_backup) {
+		memcpy(peer_name, name, len - 2);
+		peer_name[len - 2] = '\0';
+	} else {
+		if (len + 2 >= sizeof(peer_name))
+			return start;
+		memcpy(peer_name, name, len);
+		peer_name[len] = '_';
+		peer_name[len + 1] = '1';
+		peer_name[len + 2] = '\0';
+	}
+	peer = find_entry(live, peer_name);
+	if (!peer || le32(peer + 20) != le32(entry + 20) ||
+	    le32(peer + 24) != le32(entry + 24))
+		return start;
+	peer_start = le32(peer + 16);
+	if (is_backup)
+		return start < peer_start ? peer_start : start;
+	return start > peer_start ? peer_start : start;
+}
+
 #if CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
 /* Accept only known layouts in BOTH directions. XL reclaims plugins. */
 static int vs_known(const rt3_mibib_u8 *sys, const rt3_mibib_u8 *usr)
@@ -319,8 +375,9 @@ static int vs_known(const rt3_mibib_u8 *sys, const rt3_mibib_u8 *usr)
 int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 			   const rt3_mibib_u8 *live, rt3_mibib_u32 nand_blocks)
 {
-	const rt3_mibib_u8 *candidate, *active_rootfs, *active_backup, *mibib;
-	rt3_mibib_u32 start, end = nand_blocks;
+	const rt3_mibib_u8 *candidate, *active_rootfs, *active_backup;
+	const rt3_mibib_u8 *cand_rootfs, *mibib;
+	rt3_mibib_u32 start, end;
 	unsigned int i, fixed = 0;
 
 	if (mibib_nand_check(image, size, nand_blocks) ||
@@ -328,34 +385,48 @@ int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 		return -1;
 	candidate = image + RT3_MIBIB_PAGE;
 #if CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_VS010
-	return size == RT3_MIBIB_SIZE && nand_blocks == 1024 &&
-		vs_known(live, NULL) && vs_known(candidate, candidate + RT3_MIBIB_PAGE) ? 0 : -1;
+	/* XL alone changes the plugins boundary. Require an exact candidate
+	 * and a recognized live table, including SBL-swapped boot pairs. */
+	if (size != RT3_MIBIB_SIZE || nand_blocks != 1024 ||
+	    mibib_live_matches_profile(MIBIB_PROFILE_VS010, live, nand_blocks) ||
+	    !vs_known(candidate, candidate + RT3_MIBIB_PAGE))
+		return -1;
+	if (!find_entry(live, "plugins") || !find_entry(candidate, "plugins"))
+		return 0;
 #endif
 	active_rootfs = find_entry(live, "rootfs");
 	active_backup = find_entry(live, "rootfs_1");
+	cand_rootfs = find_entry(candidate, "rootfs");
 	mibib = find_entry(live, "0:MIBIB");
+	if (!active_rootfs || !cand_rootfs || !mibib ||
+	    le32(mibib + 20) != size / RT3_MIBIB_BLOCK)
+		return -1;
 	start = rootfs_base(live);
+	end = rootfs_end(live);
 	if (rootfs_base(candidate) != start ||
-	    (active_rootfs && le32(find_entry(candidate, "rootfs") + 16) != start) ||
-	    !mibib || le32(mibib + 20) != size / RT3_MIBIB_BLOCK)
+	    le32(cand_rootfs + 16) != start || end <= start)
 		return -1;
 
 	for (i = 0; i < le32(live + 12); i++) {
 		const rt3_mibib_u8 *entry = entry_at(live, i);
 		const rt3_mibib_u8 *match;
+		rt3_mibib_u32 phys_start;
 
 		if (is_rootfs(entry))
 			continue;
 		match = find_entry(candidate, (const char *)entry);
-		if (!match || memcmp(entry + 16, match + 16, 12))
+		phys_start = live_physical_start(live, entry);
+		if (!match || le32(match + 16) != phys_start ||
+		    memcmp(entry + 20, match + 20, 8))
 			return -1;
-		if (le32(entry + 16) > start && le32(entry + 16) < end)
-			end = le32(entry + 16);
+		if (phys_start > start && phys_start < end)
+			end = phys_start;
 		fixed++;
 	}
 
-	/* The candidate may only add or remove rootfs_1. Every non-rootfs
-	 * partition, including OEM data after the slots, must still match. */
+	/* The candidate may only add or remove rootfs_1 within the live rootfs
+	 * span. Every non-rootfs partition, including OEM data after the slots
+	 * and any trailing NAND reserve, must remain untouched. */
 	for (i = 0; i < le32(candidate + 12); i++) {
 		const rt3_mibib_u8 *entry = entry_at(candidate, i);
 		rt3_mibib_u32 attr = le32(entry + 24);
@@ -364,11 +435,62 @@ int mibib_nand_check_layout(const rt3_mibib_u8 *image, rt3_mibib_u32 size,
 			if (!fixed)
 				return -1;
 			fixed--;
-		} else if (!active_rootfs || le32(entry + 16) + le32(entry + 20) > end ||
+		} else if (le32(entry + 16) + le32(entry + 20) > end ||
 			   (attr != le32(active_rootfs + 24) &&
 			    (!active_backup || attr != le32(active_backup + 24)))) {
 			return -1;
 		}
 	}
 	return fixed ? -1 : 0;
+}
+
+int mibib_live_matches_parts(const struct mibib_preset_part *parts,
+			     unsigned int count, const rt3_mibib_u8 *live,
+			     rt3_mibib_u32 nand_blocks)
+{
+	const struct mibib_preset_part *p_root = NULL, *p_alt = NULL;
+	const rt3_mibib_u8 *l_root, *l_alt;
+	unsigned int i;
+
+	if (!parts || !count || !live || !extents_ok(live, nand_blocks) ||
+	    le32(live + 12) != count)
+		return -1;
+
+	for (i = 0; i < count; i++) {
+		const rt3_mibib_u8 *entry;
+
+		if (!strcmp(parts[i].name, "rootfs")) {
+			p_root = &parts[i];
+			continue;
+		}
+		if (!strcmp(parts[i].name, "rootfs_1")) {
+			p_alt = &parts[i];
+			continue;
+		}
+		entry = find_entry(live, parts[i].name);
+		if (!entry || live_physical_start(live, entry) != parts[i].start ||
+		    le32(entry + 20) != parts[i].blocks)
+			return -1;
+	}
+
+	l_root = find_entry(live, "rootfs");
+	l_alt = find_entry(live, "rootfs_1");
+	if (!p_root || !l_root)
+		return -1;
+	if (!p_alt) {
+		if (l_alt || le32(l_root + 16) != p_root->start ||
+		    le32(l_root + 20) != p_root->blocks)
+			return -1;
+		return 0;
+	}
+	if (!l_alt)
+		return -1;
+	if (le32(l_root + 16) == p_root->start && le32(l_root + 20) == p_root->blocks &&
+	    le32(l_alt + 16) == p_alt->start && le32(l_alt + 20) == p_alt->blocks)
+		return 0;
+	/* SBL swaps rootfs and rootfs_1 in SMEM when booted from slot 1. */
+	if (le32(l_root + 16) == p_alt->start && le32(l_root + 20) == p_alt->blocks &&
+	    le32(l_alt + 16) == p_root->start && le32(l_alt + 20) == p_root->blocks)
+		return 0;
+	return -1;
 }
