@@ -1943,8 +1943,8 @@ class FileUploadComponent {
         if (!Array.isArray(presets) || presets.length === 0 || !controls.isConnected) return;
         const hint = document.createElement('p');
         hint.textContent = zh
-            ? '请先备份 MIBIB、两份 BOOTCONFIG 和所有 rootfs。切表后重启进救援页，再按新布局刷系统。进入单槽前须将默认启动槽设为物理第 1 区。恢复原厂固件请先恢复原厂分区表。'
-            : 'Back up MIBIB, both BOOTCONFIG copies and all rootfs partitions. After changing the table, reboot into rescue and flash a system for the new layout. Select physical slot 1 as default before switching to a single slot. Restore the OEM table before flashing OEM firmware.';
+            ? '请先备份 MIBIB、两份 BOOTCONFIG 和所有 rootfs。切表后重启进救援页，再按新布局刷系统。恢复原厂固件请先恢复原厂分区表。'
+            : 'Back up MIBIB, both BOOTCONFIG copies and all rootfs partitions. After changing the table, reboot into rescue and flash a system for the new layout. Restore the OEM table before flashing OEM firmware.';
         controls.appendChild(hint);
         const family = APP_STATE.sysinfo?.board?.family;
         if (['HW-A', 'HW-B', 'HW-C', 'HW-D'].includes(family) && presets.some(({ id }) => id === 'xl')) {
@@ -1965,20 +1965,22 @@ class FileUploadComponent {
             button.className = 'button';
             button.textContent = labels[id];
             button.addEventListener('click', async () => {
-                if (this.isUploading) return;
-                const selection = {};
-                this.mibibSelection = selection;
-                const selected = this.selectedFile;
+                if (this.isUploading || this.commitAttempted) return;
+                this.isUploading = true;
+                this.commitToken = null;
+                this.selectedFile = null;
+                this.showElementAndHideOthers('loadingSpinner');
                 try {
                     const response = await fetch('/mibib/preset/' + id, { cache: 'no-store' });
                     if (!response.ok) throw new Error();
                     const data = await response.blob();
-                    if (controls.isConnected && !this.isUploading &&
-                        this.mibibSelection === selection && this.selectedFile === selected)
-                        this.handleFileSelect(new File([data], 'mibib-' + id + '.bin'));
+                    if (!controls.isConnected) return;
+                    if (data.size !== 524288 && data.size !== 1048576) throw new Error();
+                    this.isUploading = false;
+                    this.handleFileSelect(new File([data], 'mibib-' + id + '.bin'));
+                    this.upload({ id, label: labels[id] });
                 } catch (error) {
-                    if (controls.isConnected && !this.isUploading &&
-                        this.mibibSelection === selection && this.selectedFile === selected)
+                    if (controls.isConnected)
                         this.showError('upload', { type: 'mibib_preset_unavailable' });
                 }
             });
@@ -1991,6 +1993,7 @@ class FileUploadComponent {
      * 处理文件选择
      */
     handleFileSelect(file) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         this.commitToken = null;
         this.commitAttempted = false;
         this.selectedFile = file || null;
@@ -2145,7 +2148,59 @@ class FileUploadComponent {
     /**
      * 执行上传
      */
-    upload() {
+    // Only a built-in single-slot preset rejected by the device may offer
+    // this separate BOOTCONFIG write. Never infer a physical slot by name.
+    async retryPrimarySlot(file, error, preset) {
+        const current = () => this.selectedFile === file && this.container.isConnected;
+        const read = async path => {
+            const response = await fetch(path, { cache: 'no-store' });
+            if (!response.ok) throw new Error();
+            return response.json();
+        };
+        const zh = APP_STATE.lang === 'zh-cn';
+        let writing = false;
+        try {
+            const layout = await read('/boot/slots');
+            if (layout.mode !== 'dual' || layout.read_only !== false ||
+                    layout.default_supported === false || layout.environment_restored === false ||
+                    layout.slots.length !== 2) throw new Error();
+            const first = layout.slots.find(s => s.physical_index === 1);
+            const second = layout.slots.find(s => s.physical_index === 2);
+            if (!first || !second || !['rootfs', 'rootfs_1'].every(name =>
+                    first.name === name || second.name === name) ||
+                    !(Number(first.offset) > 0 && Number(first.offset) < Number(second.offset)) ||
+                    (first.slot !== undefined && first.slot !== 0)) throw new Error();
+            const saved = await read('/boot/default');
+            if (saved.locked !== false || saved.can_change !== true ||
+                    saved.default !== second.name) throw new Error();
+            if (!current()) return;
+            if (!confirm(zh ? '先将默认启动槽改为物理第 1 区并重新验证？取消后续更新也会保留此设置。'
+                : 'Set physical slot 1 as default and validate again? This change remains even if you cancel the partition update.')) {
+                this.isUploading = false;
+                this.handleFileSelect(null);
+                this.updateDropZoneText('');
+                this.showElementAndHideOthers('uploadSelector');
+                return;
+            }
+            const form = new FormData();
+            form.append('target', first.name);
+            writing = true;
+            const response = await fetch('/boot/default', { method: 'POST', body: form });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'ok' || result.default !== first.name)
+                throw new Error();
+            const verified = await read('/boot/default');
+            if (verified.locked !== false || verified.default !== first.name) throw new Error();
+            if (!current()) return;
+            this.isUploading = false;
+            this.upload({ ...preset, retried: true }); // One retry only. /write still requires Update.
+        } catch (e) {
+            if (current()) this.showError('upload', writing ? { type: 'mibib_slot_check' } : error);
+        }
+    }
+
+    upload(preset = null) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         if (this.options.pageName === 'mibib' && !is9008Mode()) {
             alert(t("mibib.not_9008"));
             return;
@@ -2206,10 +2261,23 @@ class FileUploadComponent {
                                     /^[0-9a-f]{64}$/.test(response.info.commit_token))
                                 this.commitToken = response.info.commit_token;
                             if (this.commitToken) this.commitAttempted = false;
+                            if (preset && this.options.pageName === 'ptable') {
+                                if (!this.commitToken) {
+                                    this.showError('upload', { type: 'mibib_invalid_preset' });
+                                    return;
+                                }
+                                response.info.name = preset.label;
+                            }
                             this.showSuccess('upload', response.info);
                             break;
                         case 'fail':
                             this.commitToken = null;
+                            if (this.options.pageName === 'ptable' && !preset?.retried &&
+                                    ['big', 'xl'].includes(preset?.id) &&
+                                    ['single_layout_needs_rootfs_selector_0', 'mibib_primary_slot_required'].includes(response.info?.type)) {
+                                this.showElementAndHideOthers('loadingSpinner');
+                                return this.retryPrimarySlot(uploadFile, response.info, preset);
+                            }
                             this.showError('upload', response.info);
                             break;
                         default:
@@ -2233,6 +2301,7 @@ class FileUploadComponent {
      * @param {boolean} autoRebootAfterSuccess - 操作成功后是否自动重启（仅对刷写更新类操作有效）
      */
     continue(autoRebootAfterSuccess) {
+        if (this.options.pageName === 'ptable' && this.isUploading) return;
         if (this.commitAttempted && !this.commitToken) return;
         const pageName = this.options.pageName;
         const isMibibPage = pageName === 'mibib';
@@ -7887,6 +7956,7 @@ const I18N = (() => {
             "cdt.warn.2": t.en.warnDanger("CDT"),
             "ptable.title": "PTABLE UPDATE",
             "ptable.verified": "MIBIB was written and verified. Reboot into rescue before flashing a system for the new layout.",
+            "mibib_slot_check": "Check the default slot in System Information before continuing.",
             "mibib_preset_unavailable": "Could not load the built-in partition table.",
             "mibib_reboot_required": "Reboot into rescue first to load the new partition table.",
             "mibib_wrong_board_or_layout": "The NAND geometry, board identity or current layout cannot be verified.",
@@ -8279,6 +8349,7 @@ const I18N = (() => {
             "cdt.warn.2": t["zh-cn"].warnDanger("CDT "),
             "ptable.title": "分区表更新",
             "ptable.verified": "MIBIB 写入和回读校验完成。请重启进救援页，再按新分区表刷入系统。",
+            "mibib_slot_check": "请先到系统信息核对默认启动槽。",
             "mibib_preset_unavailable": "读取内置分区表失败。",
             "mibib_reboot_required": "请先重启进救援页，使新的分区表生效。",
             "mibib_wrong_board_or_layout": "无法验证闪存几何、机型或当前分区表。",
