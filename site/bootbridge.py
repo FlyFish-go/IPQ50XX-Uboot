@@ -11,7 +11,7 @@ WEB = SITE.parent / 'tools' / 'bootbridge2' / 'web'
 
 
 def release_dir():
-    return Path(os.environ.get('BB_PUBLIC_RELEASE', WEB / 'release' / 'BB2-R9'))
+    return Path(os.environ.get('BB_PUBLIC_RELEASE', WEB / 'release' / 'BB2-R11'))
 
 
 def release_meta():

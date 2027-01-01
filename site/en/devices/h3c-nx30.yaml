@@ -27,8 +27,8 @@ recovery:
 links:
 - text: New BootBridge (install {uboot} directly)
   url: /bootbridge/
-- text: v0.2.0 release notes
-  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.2.0
+- text: v0.4.0 release notes
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0
 - text: 'Matching firmware: QSDK 11.5'
   url: https://github.com/FlyFish-go/H3C-RT3000-Product-R1/releases
 - text: 'Matching firmware: OpenWrt + NSS'

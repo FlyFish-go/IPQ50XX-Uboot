@@ -38,5 +38,5 @@ recovery:
 links:
   - { text: IPQ50XX-Uboot 仓库, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot" }
   - { text: "Issue #2（CMLYQ706X 误刷排查与仅证实启动记录）", url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2" }
-  - { text: 系统内安装测试版 shellinstall-test.6, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6" }
+  - { text: 系统内安装测试版 v0.4.0, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0" }
   - { text: 提交试跑报告, url: "https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml" }

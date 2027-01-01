@@ -38,7 +38,7 @@ links:
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot
 - text: "CMLYQ706X #2"
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2
-- text: In-system install test build shellinstall-test.6
-  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/shellinstall-test.6
+- text: In-system install test build v0.4.0
+  url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.4.0
 - text: Submit the trial report
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/new?template=board-report.yml
