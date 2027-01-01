@@ -88,10 +88,12 @@ def main():
     a.nx54 = a.nx54 or config.get("nx54", "hidden")
     if a.nx54 not in ("hidden", "testing"):
         die("nx54 must be hidden or testing")
+    versions = {"nx30_uboot": "v0.2.0", "nx54_uboot": "v0.3.1-nx54.1"}
     if a.release_dir:
         if a.builds or a.pack:
             die("--release-dir excludes --builds/--pack")
         meta = verify_release(a.release_dir)
+        versions = meta
         a.rule_set = a.rule_set or meta["rule_set"]
         a.builds = os.path.join(a.release_dir, "builds")
         a.pack = os.path.join(a.release_dir, "rules-nx54.bbpack" if a.nx54 == "testing" else "rules.bbpack")
@@ -113,8 +115,9 @@ def main():
         die("--pack is not a rule pack")
     rule_set = a.rule_set
     m = re.search(rb"^set (\S+)$", pack[64:64 + int.from_bytes(pack[8:12], "little")], re.M)
-    if m:
-        rule_set = rule_set or m.group(1).decode()
+    if not m or (rule_set and rule_set != m.group(1).decode()):
+        die("rule set missing or inconsistent with pack")
+    rule_set = m.group(1).decode()
 
     bundles = []
     for name in sorted(os.listdir(a.builds)):
@@ -167,17 +170,24 @@ def main():
                      version=g["version"], bytes=g["bytes"], sha=g["sha256"], url=g.get("url", ""),
                      download=g.get("download", "direct" if g.get("url") else "sn"),
                      manualUrl=g.get("manual_url", ""),
+                     oemAny=bool(g.get("oem_any", False)),
                      login=g.get("login", ""), note=g.get("note", ""), ask=g.get("sn_ask", []),
                      testing=False)
                 for g in guide["models"]]
     meta = dict(schema="bootbridge-web-catalog-v2", web=WEB_VERSION, release=rule_set, engine=2,
-                repo=a.repo_url, label=a.build_label, nx54=a.nx54, nx30Uboot="v0.2.0")
+                repo=a.repo_url, label=a.build_label or f"NX30 {versions['nx30_uboot']} · NX54 {versions['nx54_uboot']}", nx54=a.nx54, nx30Uboot=versions["nx30_uboot"], nx54Uboot=versions["nx54_uboot"])
     catalog = dict(meta=meta, guide=guide_js, bundles=bundles,
                    pack=dict(id="pack", data=dict(file=pack_file, size=len(pack), sha=pack_sha, b64=len(b64))))
     write(os.path.join(a.out, "assets/catalog.js"), js_literal("BB_CATALOG", catalog))
 
     s = json.load(open(os.path.join(HERE, "strings.json"), encoding="utf-8"))
     w = json.load(open(os.path.join(HERE, "strings-web.json"), encoding="utf-8"))
+    for lang in ("zh", "en"):
+        for key, model in (("s1fine", "nx30"), ("s1fineNX54", "nx54")):
+            version = versions[model + "_uboot"]
+            if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.]+)?", version):
+                die("invalid U-Boot version")
+            w[lang][key] = w[lang][key].replace("{uboot}", version)
     write(os.path.join(a.out, "assets/strings.js"),
           js_literal("BB_STRINGS", {lang: merge(s[lang], w.get(lang, {})) for lang in ("zh", "en")}))
     # One SN download command pair per model whose firmware is fetched by SN.

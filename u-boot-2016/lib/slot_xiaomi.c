@@ -76,6 +76,14 @@ static void xm_read_flags(struct xiaomi_flags *f)
 	f->success = bs ? simple_strtoul(bs, NULL, 10) : 0;
 }
 
+bool xiaomi_primary_slot_ready(void)
+{
+	struct xiaomi_flags f;
+
+	xm_read_flags(&f);
+	return xiaomi_primary_slot_clean(&f) != 0;
+}
+
 unsigned int xiaomi_slot_select(void)
 {
 	struct xiaomi_flags f;
@@ -94,41 +102,46 @@ unsigned int xiaomi_slot_select(void)
 int slot_prepare_boot(void)
 {
 	qca_smem_flash_info_t *sfi = &qca_smem_flash_info;
+	bool dual = smem_part_exists("rootfs_1");
 	unsigned int slot;
 	char *name;
 	const char *v;
 	char args[128];
 	uint32_t start, size;
 
-	/*
-	 * The system that just ran died: like stock, drop a pending OTA so the
-	 * old slot boots. Stock resets here; deciding on the cleared flag
-	 * directly gives the same slot without depending on the register being
-	 * cleared by the reset.
-	 */
-	if (xiaomi_crash_drops_ota(readl(XIAOMI_RESET_REASON_REG),
-				   xm_flag("flag_ota_reboot"))) {
-		puts("Xiaomi slots: previous run crashed, dropping the pending OTA\n");
-		xm_set_flag("flag_ota_reboot", 0);
-		if (xm_boot_saveenv())
-			puts("Xiaomi slots: cannot save flag_ota_reboot\n");
-	}
-	{
-		struct xiaomi_flags f;
-
-		xm_read_flags(&f);
-		if (xiaomi_ota_confirmed(&f, xm_flag("flag_boot_rootfs"),
-					 readl(XIAOMI_RESET_REASON_REG))) {
-			printf("Xiaomi slots: slot %lu came back cleanly, OTA confirmed\n",
-			       1 - f.last);
-			xm_set_flag("flag_last_success", 1 - f.last);
+	if (dual) {
+		/*
+		 * The system that just ran died: like stock, drop a pending OTA so the
+		 * old slot boots. Stock resets here; deciding on the cleared flag
+		 * directly gives the same slot without depending on the register being
+		 * cleared by the reset.
+		 */
+		if (xiaomi_crash_drops_ota(readl(XIAOMI_RESET_REASON_REG),
+					   xm_flag("flag_ota_reboot"))) {
+			puts("Xiaomi slots: previous run crashed, dropping the pending OTA\n");
 			xm_set_flag("flag_ota_reboot", 0);
-			xm_set_flag("flag_boot_success", 1);
 			if (xm_boot_saveenv())
-				puts("Xiaomi slots: cannot save the OTA confirmation\n");
+				puts("Xiaomi slots: cannot save flag_ota_reboot\n");
 		}
+		{
+			struct xiaomi_flags f;
+
+			xm_read_flags(&f);
+			if (xiaomi_ota_confirmed(&f, xm_flag("flag_boot_rootfs"),
+						 readl(XIAOMI_RESET_REASON_REG))) {
+				printf("Xiaomi slots: slot %lu came back cleanly, OTA confirmed\n",
+				       1 - f.last);
+				xm_set_flag("flag_last_success", 1 - f.last);
+				xm_set_flag("flag_ota_reboot", 0);
+				xm_set_flag("flag_boot_success", 1);
+				if (xm_boot_saveenv())
+					puts("Xiaomi slots: cannot save the OTA confirmation\n");
+			}
+		}
+		slot = xiaomi_slot_select();
+	} else {
+		slot = 0;
 	}
-	slot = xiaomi_slot_select();
 	xm_tried_slot = slot;
 	name = slot ? "rootfs_1" : "rootfs";
 	if (smem_getpart(name, &start, &size)) {
@@ -169,6 +182,10 @@ void slot_boot_failed(void)
 	unsigned int slot;
 	char name[24];
 
+	if (!smem_part_exists("rootfs_1")) {
+		puts("Xiaomi slots: single rootfs failed to boot, staying in recovery\n");
+		return;
+	}
 	/*
 	 * Selecting again is not a query: it may drop the OTA flag and then
 	 * name the other slot. Blame the slot that was really tried.

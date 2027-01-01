@@ -151,6 +151,16 @@ def main():
         cands = [l for l in out.splitlines() if l.startswith("candidate ")]
         check(rc == 0 and len(cands) == 8, f"good images: 8 candidates (rc {rc} {err.strip()})")
         check(all("file=candidates/h3c-hw-" in l for l in cands), "candidates point at h3c-hw-<x>.mbn")
+        public_args = args[:2] + ["--set", "BB2-R10"] + args[-2:]
+        prc, public, perr = run("make_rules.py", *public_args)
+        check(prc == 0 and "# held, no candidate: h3c-oem-a1a5-" in public and
+              sum(row.startswith("candidate ") for row in public.splitlines()) == 4,
+              f"public builds retain NAND holds by default ({perr.strip()})")
+        board_a = [l for l in out.splitlines() if l.startswith("board A ")]
+        check(board_a == ["board A layout=nx30 route=mp03.1 machid=0x08040001 "
+                          "product=NX30|NX30_2i5x|RX3000|RT3000|RC3000|RW3000|RW3010"],
+              "board A binds reviewed NX30-family productnames (blocks NX54-EU)")
+        check("NX54-EU" not in out, "rules do not admit NX54-EU")
         rules = os.path.join(d, "rules.txt")
         open(rules, "w").write(out)
         rc, _, err = run("make_pack.py", "--rules", rules, "--auto", args[-1],

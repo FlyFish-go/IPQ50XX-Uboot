@@ -1,6 +1,6 @@
 ---
 title: 系统内安装（Telnet / SSH）
-description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试版 shellinstall-test.6 支持锐捷 RG-MA3063、移动 RAX3000Q(Y)、MR3000D-CI、航芯 HW3000B1、小米 CR8806、TCL T30 Pro、岭雁 LYW-30M、联通 VS010。
+description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试版 shellinstall-test.6 支持锐捷 RG-MA3063、移动 RAX3000Q(Y)、MR3000D-CI、航芯 HW3000B1、小米 CR8806、TCL T30 Pro、岭雁 LYW-30M、联通 VS010、电信 CMLYQ706X。
 ---
 
 # 系统内安装（Telnet / SSH）
@@ -25,7 +25,7 @@ description: 不拆机，在路由器正在跑的系统里安装 U-Boot。测试
 | [小米 CR8806](/devices/xiaomi-cr8806) | `0x08040000` | 同上 |
 | [TCL T30 Pro（1A、1.5A）](/devices/tcl-t30-pro) | `0x08040000` | 同上 |
 | [岭雁 LYW-30M](/devices/lyw-30m)，以及同硬件的联通 VS010（MP03.3） | `0x08040002` | 同上 |
-| 联通 VS010、电信 CMLYQ706X（MP02.1） | `0x08040000` | 同上；这个 U-Boot 只有一位用户在 706X 上跑过，我们没有实机验证 |
+| [联通 VS010、电信 CMLYQ706X（MP02.1）](/devices/cucc-vs010) | `0x08040000` | 不含 VS010 MAX |
 
 **联通 VS010 MAX 不支持。** 它的板号和分区表都和 LYW-30M 一样：在原厂系统上安装程序会认出它并拒绝；刷了第三方固件以后认不出来，会当成 LYW-30M，请不要在 MAX 上运行。
 

@@ -24,13 +24,38 @@ class Release(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.release = Path(os.environ['BB_PUBLIC_RELEASE'])
+        cls.meta = json.loads((cls.release / 'release.json').read_text())
         d = cls.release / 'builds' / 'NX54'
         cls.plan = json.loads((d / 'plan.json').read_text())
         cls.data = (d / 'plan.bin').read_bytes()
         cls.audit = json.loads((d / 'provenance.json').read_text())
 
     def test_sealed_release(self):
-        self.assertEqual(verify_release(self.release)['rule_set'], 'BB2-R9')
+        meta = verify_release(self.release)
+        self.assertRegex(meta['rule_set'], r'^BB2-R[1-9][0-9]*$')
+        if self.release.name.startswith('BB2-R'):
+            self.assertEqual(meta['rule_set'], self.release.name)
+
+    def test_wrong_version_with_updated_checksum(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t) / 'release'
+            shutil.copytree(self.release, d)
+            manifest = d / 'release.json'
+            manifest.write_text(json.dumps(dict(self.meta, nx54_uboot='v99.99.99')))
+            sums = d / 'SHA256SUMS'
+            digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            sums.write_text(''.join(digest + '  release.json\n' if line.endswith('  release.json\n') else line
+                                    for line in sums.read_text().splitlines(True)))
+            with self.assertRaisesRegex(ValueError, 'version mismatch'):
+                verify_release(d)
+
+    def test_nand_policy(self):
+        from prepare_release import verify_pack
+        raw = (self.release / 'rules.bbpack').read_bytes()
+        rules = (self.release / 'rules.txt').read_bytes()
+        for bad in (rules.replace(b'|DS35M1GA ', b' '), rules.replace(b'# held,', b'# omitted,')):
+            with self.assertRaisesRegex(ValueError, 'NAND'):
+                verify_pack(raw, bad, self.meta, 'rules')
 
     def test_no_xor(self):
         self.assertEqual({o[0] for o in self.plan['ops']}, {1, 2})
@@ -82,7 +107,7 @@ class Release(unittest.TestCase):
         rules_len, = struct.unpack_from('<I', raw, 8)
         rules = raw[64:64 + rules_len]
         self.assertNotIn(b'board NX54', rules)
-        self.assertIn(b'set BB2-R9\n', rules)
+        self.assertIn(('set ' + self.meta['rule_set'] + '\n').encode(), rules)
         archive = lzma.decompress(raw[64 + rules_len:], format=lzma.FORMAT_ALONE)
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             self.assertEqual(set(tar.getnames()), {f'candidates/h3c-hw-{g}.mbn' for g in 'abcd'})
@@ -98,7 +123,8 @@ class Release(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             mbn = tar.extractfile('candidates/h3c-nx54.mbn').read()
         digest = hashlib.sha256(mbn).hexdigest()
-        self.assertEqual(digest, '4ebf0e8324bbc3d49ce057d53802c3560b861d24ff49d626484861f948aeb8ee')
+        if meta["rule_set"] == "BB2-R9":
+            self.assertEqual(digest, '4ebf0e8324bbc3d49ce057d53802c3560b861d24ff49d626484861f948aeb8ee')
         self.assertIn((meta['nx54_uboot'] + '-').encode(), mbn)
         rows = [line for line in rules.decode().splitlines() if line.startswith('candidate NX54-')]
         self.assertEqual(len(rows), 17)
@@ -110,6 +136,7 @@ class Release(unittest.TestCase):
                         b='d14601b654ba22dd013e87a3cce2de52f91e5b86d81b48bce574e6976ae40100',
                         c='47a91ed64040b21ef73e80799894ca22b877f5312a5a12bf337f670bfe32faeb',
                         d='2f0b037a35d4504dc2260d7e29be5ac43af7c1fa7b4160a1ed43b36c82393d30')
+        actual = {}
         for name in ('rules.bbpack', 'rules-nx54.bbpack'):
             raw = (self.release / name).read_bytes()
             rules_len, = struct.unpack_from('<I', raw, 8)
@@ -117,8 +144,11 @@ class Release(unittest.TestCase):
             with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
                 for group, digest in expected.items():
                     mbn = tar.extractfile(f'candidates/h3c-hw-{group}.mbn').read()
-                    self.assertEqual(hashlib.sha256(mbn).hexdigest(), digest)
-                    self.assertIn(b'v0.2.0-', mbn)
+                    value = hashlib.sha256(mbn).hexdigest()
+                    self.assertEqual(actual.setdefault(group, value), value)
+                    if self.meta['rule_set'] == 'BB2-R9':
+                        self.assertEqual(value, digest)
+                    self.assertIn((self.meta['nx30_uboot'] + '-').encode(), mbn)
                     self.assertNotIn(b'v0.2.0-rc11-', mbn)
 
 

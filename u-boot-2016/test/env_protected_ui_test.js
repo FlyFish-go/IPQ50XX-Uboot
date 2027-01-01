@@ -15,9 +15,12 @@ for (const name of ['bootcmd', 'bootargs', 'bootdelay', 'ethact', 'mtdparts', 'm
 }
 assert.strictEqual(context.protected('ethaddr', true), false, 'ordinary ENV values remain editable');
 assert.strictEqual(context.protected('custom_var', true), false, 'unlisted ENV values remain editable');
+for (const name of ['ethaddr', 'eth1addr', 'productname', 'serial#', 'machid'])
+    assert.strictEqual(context.isEnvIdentity(name), true);
+assert.strictEqual(context.isEnvIdentity('ethact'), false);
 assert(source.includes('editBtn.disabled = protectedRow;'));
-assert(source.includes('deleteBtn.disabled = protectedRow;'));
-assert(source.includes('resetBtn.disabled = protectedRow;'));
+assert(source.includes('deleteBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));'));
+assert(source.includes('resetBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));'));
 assert(source.includes('if (els.protectedHint) els.protectedHint.hidden = !bPersistentMode;'));
 assert(source.includes('env.mode.protected'));
 function parseNotice(key, after) {

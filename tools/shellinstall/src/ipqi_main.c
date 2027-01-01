@@ -126,8 +126,11 @@ static int ready(void)
 /* Padded image the APPSBL copies must hold after installing. */
 static uint8_t *image_for(uint32_t size)
 {
-	uint8_t *img = malloc(size);
+	uint8_t *img;
 
+	if (!S.payload || !S.payload_len || S.payload_len > size)
+		return NULL;
+	img = malloc(size);
 	if (!img)
 		return NULL;
 	memset(img, 0xff, size);
@@ -176,14 +179,15 @@ static int mibib_prefix(const struct ipqi_profile *pr, const struct ipqi_part_in
 	struct bb_flash f;
 	int r;
 
-	if (!p || p->page_size != pr->page_size || p->erase_size != pr->erase_size ||
-	    2 * p->page_size > sizeof(buf) || count > pr->layout_len || ipqi_open(p->idx, 0, &f))
+	if (!p || !count || p->page_size != pr->page_size || p->erase_size != pr->erase_size ||
+	    p->page_size < 16 || 2 * p->page_size > sizeof(buf) || count > pr->layout_len ||
+	    ipqi_open(p->idx, 0, &f))
 		return 0;
 	r = bb_flash_read(&f, 0, buf, 2 * p->page_size);
 	f.close(f.ctx);
 	t = buf + p->page_size;
 	if (r || le32(t) != MIBIB_MAGIC1 || le32(t + 4) != MIBIB_MAGIC2 || le32(t + 12) < count ||
-	    (whole && le32(t + 12) != count) || 16 + 28 * le32(t + 12) > p->page_size)
+	    (whole && le32(t + 12) != count) || le32(t + 12) > (p->page_size - 16) / 28)
 		return 0;
 	for (unsigned i = 0; i < count; i++) {
 		const uint8_t *e = t + 16 + 28 * i;
@@ -251,11 +255,19 @@ static int unit_machid(const struct ipqi_part_info *parts, int n, uint32_t *id)
 	return 0;
 }
 
-static int denied(const struct ipqi_profile *p)
+/* Any global deny marker matches: this unit is explicitly unsupported,
+ * regardless of which profile is checked or manually picked. */
+static const char *denied_unit(void)
 {
 	char buf[4096];
 
-	return p->deny_file && !read_file(p->deny_file, buf, sizeof(buf)) && strstr(buf, p->deny_text);
+	for (unsigned i = 0; i < ipqi_deny_markers_len; i++) {
+		const struct ipqi_deny_marker *d = &ipqi_deny_markers[i];
+
+		if (d->file && d->text && !read_file(d->file, buf, sizeof(buf)) && strstr(buf, d->text))
+			return d->text;
+	}
+	return NULL;
 }
 
 /* Checks a profile may relax: any-firmware profiles and a hand-picked model. */
@@ -280,11 +292,12 @@ static uint32_t layout_off(const char *name)
 	return 0xffffffffu;
 }
 
-static void run_checks(void)
+static void run_checks_body(void)
 {
 	struct ipqi_part_info parts[IPQI_MAX_PARTS];
 	char model[256] = "", marker[4096] = "", buf[64];
 	const struct ipqi_layout_part *ap[2] = { NULL, NULL };
+	const char *deny;
 	int n, k;
 
 	memset(S.c, 0, sizeof(S.c));
@@ -293,6 +306,13 @@ static void run_checks(void)
 	S.prof = NULL;
 	S.active = -1;
 	S.idx_appsbl[0] = S.idx_appsbl[1] = -1;
+
+	/* Global deny: an explicitly unsupported sibling (e.g. VS010 MAX) is
+	 * refused before automatic recognition AND before any manual pick. */
+	if ((deny = denied_unit())) {
+		fail(C_MODEL, "检测到不支持的原厂机型标记（%s），拒绝", deny);
+		return;
+	}
 
 	/* 1. Which model: device tree model plus an OEM firmware marker, or
 	 * for an any-firmware profile the firmware's compatible or the flash
@@ -335,8 +355,6 @@ static void run_checks(void)
 		const struct ipqi_profile *p = &ipqi_profiles[i];
 		const char *h = NULL;
 
-		if (denied(p))
-			continue;
 		if (p->marker_file && strstr(model, p->dt_model) &&
 		    !read_file(p->marker_file, marker, sizeof(marker)) && strstr(marker, p->marker_text))
 			h = "原厂系统";
@@ -405,7 +423,8 @@ static void run_checks(void)
 			return;
 		}
 	}
-	if (!ap[0] || (S.prof->slots == IPQI_SLOTS_BOOTCONFIG && !ap[1])) {
+	if (!ap[0] || !ap[0]->size || ap[0]->size % S.prof->erase_size ||
+	    (S.prof->slots == IPQI_SLOTS_BOOTCONFIG && (!ap[1] || ap[1]->size != ap[0]->size))) {
 		fail(C_LAYOUT, "机型资料里没有 U-Boot 分区");
 		return;
 	}
@@ -422,8 +441,9 @@ static void run_checks(void)
 		}
 		/* Third-party kernels have no qfprom node. */
 		pass(C_SECURE, "当前系统读不到，按本机型已知情况（未开启）继续");
-	} else if (buf[0] != '0') {
-		fail(C_SECURE, "安全启动已开启（authenticate=%c），装了也启动不了", buf[0]);
+	} else if (buf[0] != '0' || (buf[1] && buf[1] != '\n' && buf[1] != '\r')) {
+		buf[strcspn(buf, "\r\n")] = 0;
+		fail(C_SECURE, "安全启动已开启（authenticate=%s），装了也启动不了", buf[0] ? buf : "空");
 		return;
 	} else {
 		pass(C_SECURE, "未开启（authenticate=0）");
@@ -525,8 +545,8 @@ static void run_checks(void)
 			return;
 		}
 	}
-	if (S.payload_len > ap[0]->size) {
-		fail(C_PAYLOAD, "U-Boot 比分区还大");
+	if (!S.payload_len || S.payload_len > ap[0]->size) {
+		fail(C_PAYLOAD, !S.payload_len ? "安装包里的 U-Boot 是空的" : "U-Boot 比分区还大");
 		return;
 	}
 	uint8_t sum[32];
@@ -534,6 +554,15 @@ static void run_checks(void)
 	ipqi_sha256(S.payload, S.payload_len, sum);
 	hex(sum, 32, sh);
 	pass(C_PAYLOAD, "%s，%zu 字节，SHA-256 %.16s…", ipqi_pkg_version(), S.payload_len, sh);
+}
+
+static void run_checks(void)
+{
+	const struct ipqi_profile *prev = S.prof;
+
+	run_checks_body();
+	if (S.prof != prev)
+		S.backup_ready = S.backup_downloaded = 0;
 }
 
 /* ---- backup ---- */
@@ -613,7 +642,7 @@ close:
 
 /* ---- install ---- */
 
-static int write_copy(int j, const uint8_t *img, int *skipped)
+static int write_copy(int j, const uint8_t *img, uint32_t img_size, int *skipped)
 {
 	struct bb_flash f;
 	uint8_t *cur;
@@ -622,6 +651,10 @@ static int write_copy(int j, const uint8_t *img, int *skipped)
 	*skipped = 0;
 	if ((r = ipqi_open(S.idx_appsbl[j], 1, &f)))
 		return r;
+	if (f.size != img_size) {
+		f.close(f.ctx);
+		return -EINVAL;
+	}
 	cur = malloc(f.size);
 	r = cur ? bb_flash_read(&f, 0, cur, f.size) : -ENOMEM;
 	if (!r && !memcmp(cur, img, f.size)) {
@@ -644,10 +677,16 @@ static int write_copy(int j, const uint8_t *img, int *skipped)
 static void do_install(void)
 {
 	struct ipqi_part_info parts[IPQI_MAX_PARTS];
+	uint32_t img_size = 0, size1 = 0;
 	int n, first, second, sk1, sk2, r;
 	uint8_t *img;
 
-	if (!ready()) {
+	if (denied_unit()) {
+		run_checks();
+		set_result("install", "not_ready", "检测到不支持的原厂机型标记，拒绝写入");
+		return;
+	}
+	if (!ready() || !S.prof || !S.payload || !S.payload_len || S.payload_for != S.prof) {
 		set_result("install", "not_ready", "还有检查没通过，不能写入");
 		return;
 	}
@@ -656,16 +695,23 @@ static void do_install(void)
 		return;
 	}
 	n = ipqi_parts(parts, IPQI_MAX_PARTS);
-	img = NULL;
-	for (int i = 0; i < n; i++)
+	for (int i = 0; i < n; i++) {
 		if (parts[i].idx == S.idx_appsbl[0])
-			img = image_for(parts[i].size);
+			img_size = parts[i].size;
+		if (S.idx_appsbl[1] >= 0 && parts[i].idx == S.idx_appsbl[1])
+			size1 = parts[i].size;
+	}
+	if (!img_size || (S.idx_appsbl[1] >= 0 && (size1 != img_size || (S.active != 0 && S.active != 1)))) {
+		set_result("install", "not_ready", "U-Boot 分区状态异常，不能写入");
+		return;
+	}
+	img = image_for(img_size);
 	if (!img) {
 		set_result("install", "no_mem", "内存不足");
 		return;
 	}
 	if (S.idx_appsbl[1] < 0) {
-		r = write_copy(0, img, &sk1);
+		r = write_copy(0, img, img_size, &sk1);
 		free(img);
 		if (r)
 			set_result("install", "write", "U-Boot 写入失败（%s）。不要重启，先重试；还不行就用备份和 TTL 恢复",
@@ -677,7 +723,7 @@ static void do_install(void)
 	}
 	first = !S.active;
 	second = S.active;
-	r = write_copy(first, img, &sk1);
+	r = write_copy(first, img, img_size, &sk1);
 	if (r) {
 		free(img);
 		set_result("install", "write_first",
@@ -685,7 +731,7 @@ static void do_install(void)
 			   strerror(-r));
 		return;
 	}
-	r = write_copy(second, img, &sk2);
+	r = write_copy(second, img, img_size, &sk2);
 	free(img);
 	if (r) {
 		set_result("install", "write_second",

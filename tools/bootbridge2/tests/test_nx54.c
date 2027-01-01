@@ -139,6 +139,29 @@ static void identify(const struct bb_rules *r, struct bb_facts base)
 		bb_rules_decide(r, &f, &d);
 		CHECK(d.code == BB_DEC_NO_BOARD && !d.cand, "unknown NX54 identity cannot fall through to HW-A");
 	}
+	/* Issue #6: NX54-EU keeps the 40 MiB layout (layout=nx30) on MP03.1. */
+	for (unsigned i = 0; i < 3; i++) {
+		struct bb_facts eu = base;
+		snprintf(eu.layout, sizeof(eu.layout), "nx30");
+		if (i == 0) snprintf(eu.productname, sizeof(eu.productname), "NX54-EU");
+		else if (i == 1) snprintf(eu.productname, sizeof(eu.productname), "NX54");
+		else eu.env_crc_ok = 0;
+		bb_rules_decide(r, &eu, &d);
+		CHECK(d.code == BB_DEC_NO_BOARD && !d.cand,
+		      "NX54-EU/NX54/bad-ENV on layout=nx30 cannot match HW-A");
+	}
+	{
+		struct bb_facts hwa = base, eu = base;
+		struct bb_decision da;
+		snprintf(hwa.layout, sizeof(hwa.layout), "nx30");
+		snprintf(hwa.productname, sizeof(hwa.productname), "RT3000");
+		bb_rules_decide(r, &hwa, &da);
+		CHECK(da.code == BB_DEC_OK && !strcmp(da.board, "A"), "legitimate HW-A still matches");
+		snprintf(eu.layout, sizeof(eu.layout), "nx30");
+		snprintf(eu.productname, sizeof(eu.productname), "NX54-EU");
+		CHECK(!bb_rules_recheck(&eu, &da, &eu, &da),
+		      "recheck rejects forged HW-A decision on NX54-EU");
+	}
 	struct bb_facts f = base;
 	f.nand_chip = 0x99;
 	bb_rules_decide(r, &f, &d);

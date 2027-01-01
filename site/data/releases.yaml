@@ -22,6 +22,9 @@ builds:
   ipq5018_lingyan_lyw_30m:
     tag: v0.3.0
     url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0
+  ipq5018_cucc_vs010:
+    tag: v0.3.0
+    url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0
   ipq5018_tcl_t30_pro:
     tag: v0.3.0
     url: https://github.com/FlyFish-go/IPQ50XX-Uboot/releases/tag/v0.3.0

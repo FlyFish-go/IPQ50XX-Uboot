@@ -122,6 +122,7 @@ PYEOF
   if ! grep -q '^CONFIG_H3C_IPQ5018_COMMON=y' "$out/$name/.config"; then
     mkdir -p "$out/$name-ram"
     cp -- "$out/$name/.config" "$out/$name-ram/.config"   # same label as the flash build
+    sed -i -e "/^# CONFIG_RAM_TRIAL_BUILD is not set$/d" -e "/^CONFIG_RAM_TRIAL_BUILD=/d" "$out/$name-ram/.config"
     echo CONFIG_RAM_TRIAL_BUILD=y >> "$out/$name-ram/.config"
     make "${args[@]}" -C "$src/u-boot-2016" O="$out/$name-ram" olddefconfig
     grep -q '^CONFIG_RAM_TRIAL_BUILD=y' "$out/$name-ram/.config"

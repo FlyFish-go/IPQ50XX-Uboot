@@ -132,6 +132,25 @@ int main(void){struct mtd_info *m=&nand_info[0];uint32_t old=0x800;
  rt3_fw_write_window_close();C(m->flags==old);
  fixture(0);m->flags=old;
  C(rt3_bootconfig_write_window_open(m,"0:BOOTCONFIG",0x100000,0x40000)==-EROFS);
+ /* Reboot lock after MIBIB switch: already-open 0:MIBIB finishes all 4 blocks,
+  * then rt3_named_nand_write_window_open / metadata / fw windows are all blocked. */
+ C(rt3_metadata_write_window_open(m,"0:MIBIB",0x80000,0x80000)==0);
+ rt3_flash_reboot_lock=1;
+ C(rt3_fw_write_window_allows(m,0x80000,ERASE));
+ C(rt3_fw_write_window_allows(m,0xa0000,ERASE));
+ C(rt3_fw_write_window_allows(m,0xc0000,ERASE));
+ C(rt3_fw_write_window_allows(m,0xe0000,ERASE));
+ C(!rt3_fw_write_window_allows(m,0x100000,2048));
+ rt3_fw_write_window_close();C(m->flags==old);
+ C(rt3_named_nand_write_window_open(m,"0:BOOTCONFIG",0x100000,0x40000)==-EROFS);
+ C(rt3_named_nand_write_window_open(m,"0:BOOTCONFIG1",0x140000,0x40000)==-EROFS);
+ C(rt3_named_nand_write_window_open(m,"0:ART",0x780000,0x100000)==-EROFS);
+ C(rt3_named_nand_write_window_open(m,"0:MIBIB",0x80000,0x80000)==-EROFS);
+ C(rt3_named_nand_write_window_open(m,NULL,0x100000,0x40000)==-EINVAL);
+ C(rt3_fw_write_window_open(m,0x900000,0x2800000)==-EROFS);
+ C(rt3_metadata_write_window_open(m,"0:ART",0x780000,0x100000)==-EROFS);
+ C(m->flags==old);
+ rt3_flash_reboot_lock=0;
  puts("RT3000-B production QPIC firmware and exact metadata window host tests: PASS");return 0;}
 """
 with tempfile.TemporaryDirectory(prefix="rt3-aperture-") as t:

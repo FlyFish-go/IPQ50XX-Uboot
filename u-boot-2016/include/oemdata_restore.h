@@ -40,6 +40,19 @@ static const struct oemdata_part oemdata_parts[] = {
 #define OEMDATA_XL_ROOTFS_OFF	0x00900000ULL
 #define OEMDATA_XL_ROOTFS_SIZE	H3C_LAYOUT_SINGLE_XL_SIZE
 
+/* Exact OEM data partition name ("pdt_data", "pdt_data_1", "exp", ...). */
+static inline const struct oemdata_part *oemdata_find_name(const char *name)
+{
+	size_t i;
+
+	if (!name || !name[0])
+		return NULL;
+	for (i = 0; i < OEMDATA_NPARTS; i++)
+		if (!strcmp(oemdata_parts[i].name, name))
+			return &oemdata_parts[i];
+	return NULL;
+}
+
 /* "<dir>/smem_pdt_data.bin", "pdt_data.2.bin", ...; anything else is NULL. */
 static inline const struct oemdata_part *oemdata_find(const char *filename)
 {
@@ -74,7 +87,8 @@ static inline const struct oemdata_part *oemdata_find(const char *filename)
 static inline int oemdata_size_ok(const struct oemdata_part *p, uint64_t size,
 				  uint64_t good)
 {
-	return p && size && (size == p->size || size == good);
+	return p && size && size <= p->size &&
+	       (size == p->size || size == good);
 }
 
 struct oemdata_smem {
@@ -83,8 +97,9 @@ struct oemdata_smem {
 };
 
 struct oemdata_window {
-	const char *name;	/* SMEM name the write window is opened on */
-	uint64_t off, size;
+	const char *name;	/* OEM data partition name (exact target) */
+	uint64_t off, size;	/* exact OEM data partition byte extent */
+	int xl;			/* 1 when matched inside the XL single rootfs */
 };
 
 #define OEMDATA_OK	0
@@ -95,6 +110,8 @@ struct oemdata_window {
  * the SMEM entry "rootfs", single = the layout is one rootfs (not dual).
  * A named entry must be exactly the OEM extent. Without it the only
  * accepted place is the exact XL rootfs, which contains the OEM extent.
+ * In both cases the returned write window is bounded strictly to p's own
+ * OEM extent (never the whole XL rootfs).
  */
 static inline int oemdata_window(const struct oemdata_part *p,
 				 const struct oemdata_smem *named,
@@ -109,16 +126,19 @@ static inline int oemdata_window(const struct oemdata_part *p,
 		w->name = p->name;
 		w->off = p->off;
 		w->size = p->size;
+		w->xl = 0;
 		return OEMDATA_OK;
 	}
 	if (!single || !OEMDATA_XL_ROOTFS_SIZE || !rootfs->have ||
 	    rootfs->off != OEMDATA_XL_ROOTFS_OFF ||
 	    rootfs->size != OEMDATA_XL_ROOTFS_SIZE ||
-	    p->off < rootfs->off || p->off + p->size > rootfs->off + rootfs->size)
+	    p->off < rootfs->off || p->size > rootfs->size ||
+	    p->off - rootfs->off > rootfs->size - p->size)
 		return OEMDATA_EXDEV;
-	w->name = "rootfs";
-	w->off = rootfs->off;
-	w->size = rootfs->size;
+	w->name = p->name;
+	w->off = p->off;
+	w->size = p->size;
+	w->xl = 1;
 	return OEMDATA_OK;
 }
 

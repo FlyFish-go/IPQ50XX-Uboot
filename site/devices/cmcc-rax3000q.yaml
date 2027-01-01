@@ -29,7 +29,7 @@ not_tested:
   - "ART 里的 MAC 位置（样机 ART 开头为空，U-Boot 用默认 MAC，和原厂 U-Boot 相同）"
 warnings:
   - "U-Boot 刷入前先用救援页「备份」把所有分区存下来。"
-  - "样机 ART 开头没有 MAC，所以救援页不提供写 ART 的入口。"
+  - "样机 ART 开头没有 MAC。提供环境变量 MAC 管理的版本只修改 U-Boot 的 ethaddr，不写 ART。请先备份 APPSBLENV。"
 slots:
   mechanism: bootconfig
   note: "原厂用 BOOTCONFIG 选 rootfs 槽（样机实测）。"

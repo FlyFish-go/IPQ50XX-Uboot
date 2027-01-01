@@ -28,10 +28,6 @@ struct ipqi_profile {
 	 * share a partition table or a device tree config, none of them
 	 * shares this table AND this ID. */
 	uint32_t machid;
-	/* Optional: a unit whose @deny_file holds @deny_text is not this
-	 * model even if everything else matches (a sibling we do not cover). */
-	const char *deny_file;
-	const char *deny_text;
 	/* Optional, for units that may run any firmware: also recognised when
 	 * /proc/device-tree/compatible lists one of @compat (NULL-terminated
 	 * list: names differ between firmware), or when the MIBIB table
@@ -48,7 +44,16 @@ struct ipqi_profile {
 	const char *payload;		/* package entry holding this model's U-Boot */
 };
 
+/* A unit whose @file holds @text is an explicitly unsupported device and is
+ * refused globally, both on automatic recognition and on any manual pick. */
+struct ipqi_deny_marker {
+	const char *file;
+	const char *text;
+};
+
 extern const struct ipqi_profile ipqi_profiles[];
 extern const unsigned ipqi_profiles_len;
+extern const struct ipqi_deny_marker ipqi_deny_markers[];
+extern const unsigned ipqi_deny_markers_len;
 
 #endif

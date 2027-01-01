@@ -87,6 +87,13 @@ function isRt3000BProtectedEnvName(name, bPersistentMode) {
     return bPersistentMode && ["bootcmd", "bootargs", "bootdelay", "ethact", "mtdparts", "mtdids"].includes(name);
 }
 
+function isEnvIdentity(name) {
+    return /^eth[0-9]*addr$/.test(name) || [
+        "serial#", "sn", "SN", "board_id", "hw_ver", "device_id", "product_id", "model", "productname",
+        "machid", "flash_type", "soc_hw_version", "soc_version_major", "soc_version_minor"
+    ].includes(name);
+}
+
 function t(key) {
     const lang = APP_STATE.lang || "en";
 
@@ -563,6 +570,8 @@ class SidebarManager {
         link.className = "nav-link";
         link.href = item.path;
         link.setAttribute("data-nav-id", item.id);
+        if (['mac', 'oemdata'].includes(item.id) && !APP_STATE.sysinfo?.features?.[item.id])
+            link.style.display = 'none';
 
         // 文本标签
         const label = document.createElement("span");
@@ -1159,6 +1168,14 @@ const pageConfigs = {
  * 应用初始化
  * 注：该函数修改自项目：Yuzhii0718/bl-mt798x-dhcpd
  */
+function applyRescueFeatures(data) {
+    APP_STATE.sysinfo = data;
+    for (const key of ['mac', 'oemdata']) {
+        const link = document.querySelector('[data-nav-id="' + key + '"]');
+        if (link) link.style.display = data.features?.[key] === true ? '' : 'none';
+    }
+}
+
 function appInit(pageName) {
     // 初始化应用状态
     APP_STATE.page = pageName || "";
@@ -1168,6 +1185,25 @@ function appInit(pageName) {
     // 获取页面配置
     const config = pageConfigs[pageName] || { needUpload: false };
 
+    const gated = ['mac', 'oemdata'].includes(pageName);
+    if (gated && !APP_STATE.sysinfo) {
+        ensureSidebar();
+        fetch('/sysinfo', {cache: 'no-store'}).then(r => r.json()).then(data => {
+            applyRescueFeatures(data);
+            appInit(pageName);
+        }).catch(() => {
+            document.getElementById('m').textContent = APP_STATE.lang === 'zh-cn'
+                ? '读取设备信息失败，请刷新重试。' : 'Device information unavailable. Reload to retry.';
+            document.body.classList.add('ready');
+        });
+        return;
+    }
+    if (gated && APP_STATE.sysinfo.features?.[pageName] !== true) {
+        document.getElementById('m').textContent = APP_STATE.lang === 'zh-cn'
+            ? '当前机型不支持此操作。' : 'Unavailable on this board.';
+        document.body.classList.add('ready');
+        return;
+    }
     // 初始化上传组件（如果需要）
     if (config.needUpload) {
         const uploadManager = getUnifiedUploadManager();
@@ -1193,7 +1229,8 @@ function appInit(pageName) {
     // 执行页面特定的初始化
     if (config.init && typeof config.init === 'function') {
         config.init();
-    } else if (!APP_STATE.sysinfo) {
+    }
+    if (pageName !== "sysinfo" && !APP_STATE.sysinfo) {
         sysinfoManager.fetchAndStore();
     }
 
@@ -3769,7 +3806,7 @@ const envManager = (() => {
         // 删除按钮
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
-        deleteBtn.disabled = protectedRow;
+        deleteBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));
         deleteBtn.className = 'button button-danger env-action-btn';
         deleteBtn.textContent = t('env.action.delete') || 'Delete';
         deleteBtn.dataset.action = 'delete';
@@ -3812,7 +3849,7 @@ const envManager = (() => {
         // 重置为默认值按钮（仅对已存在的变量显示）
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
-        resetBtn.disabled = protectedRow;
+        resetBtn.disabled = protectedRow || (!isNewRow && isEnvIdentity(row.dataset.key));
         resetBtn.className = 'button button-warn env-action-btn';
         resetBtn.textContent = t('env.action.reset_single') || 'Reset';
         resetBtn.dataset.action = 'reset';
@@ -6519,6 +6556,7 @@ const sysinfoManager = (() => {
                     return;
                 }
 
+                applyRescueFeatures(data);
                 renderData(data);
             }
         });
@@ -6534,7 +6572,7 @@ const sysinfoManager = (() => {
             timeout: 10000,
             done: function(responseText) {
                 try {
-                    APP_STATE.sysinfo = JSON.parse(responseText);
+                    applyRescueFeatures(JSON.parse(responseText));
                 } catch (e) {
                     // 静默失败，其他模块会检查 APP_STATE.sysinfo
                 }
@@ -7275,7 +7313,7 @@ const macManager = (() => {
             input.maxLength = 2;
             input.size = 2;
             input.className = "mac-byte-input";
-            input.value = bytes[i];
+            input.value = mac === "" ? "" : bytes[i];
             input.dataset.byteIndex = i;
             input.disabled = !macWritable;
             input.readOnly = true;
@@ -7696,9 +7734,10 @@ const macManager = (() => {
 
             // 解析 MAC 列表
             if (data && data.macs && Array.isArray(data.macs)) {
-                macList = data.macs;
+                const missing = macEnvBase && macWritable && data.available === false && !data.macs.length;
+                macList = missing ? [''] : data.macs;
                 renderTable(macList);
-                setStatus(t("mac.status.ready"));
+                setStatus(t(missing ? "mac.status.restore" : "mac.status.ready"), missing);
                 return data;
             } else {
                 throw new Error(t("mac.error.invalid_response"));
@@ -7994,9 +8033,10 @@ const I18N = (() => {
             "mac.warn.2": "These are just the raw MAC data in the partition; whether and how they are used is determined by the firmware.",
             "mac.warn.3": "After modification, the firmware needs to be reset or reflashed for the modified MAC address to be recognized.",
             "mac.warn.4": "Invalid MAC addresses may cause network issues.",
+            "mac.status.restore": "Enter this device’s MAC",
             "mac.warn.uboot.1": "This changes only U-Boot ethaddr in APPSBLENV; raw ART data is unchanged.",
             "mac.warn.uboot.2": "Other MAC fields stay unchanged. This does not establish which addresses OEM firmware uses.",
-            "mac.warn.uboot.3": "APPSBLENV is read back before success; running interfaces may need a restart.",
+            "mac.warn.uboot.3": "Check ethaddr after reboot.",
             "mac.warn.uboot.4": "Use one valid unicast base address. Invalid MAC addresses may cause network issues.",
             "mac.status.read_only": "Persistent MAC editing is unavailable.",
             "mac.status.verify_failed": "The saved U-Boot base MAC could not be confirmed by readback.",
@@ -8385,9 +8425,10 @@ const I18N = (() => {
             "mac.warn.2": "这些只是分区中的原始 MAC 数据，是否使用及如何使用均由固件决定。",
             "mac.warn.3": "修改后需重置或重刷固件才能识别修改后的 MAC 地址。",
             "mac.warn.4": "无效的 MAC 地址可能导致网络问题。",
+            "mac.status.restore": "请填写本机 MAC",
             "mac.warn.uboot.1": "\u6b64\u64cd\u4f5c\u53ea\u4fee\u6539 APPSBLENV \u4e2d U-Boot \u7684 ethaddr\uff0c\u4e0d\u4fee\u6539 ART \u539f\u59cb\u6570\u636e\u3002",
             "mac.warn.uboot.2": "\u5176\u4ed6 MAC \u5b57\u6bb5\u4fdd\u6301\u4e0d\u53d8\uff1b\u8fd9\u4e0d\u4ee3\u8868\u5df2\u786e\u8ba4 OEM \u56fa\u4ef6\u4f7f\u7528\u54ea\u4e9b\u5730\u5740\u3002",
-            "mac.warn.uboot.3": "APPSBLENV \u5199\u5165\u5e76\u8bfb\u56de\u6821\u9a8c\u540e\u624d\u62a5\u544a\u6210\u529f\uff1b\u8fd0\u884c\u4e2d\u7684\u7f51\u7edc\u63a5\u53e3\u53ef\u80fd\u9700\u8981\u91cd\u542f\u3002",
+            "mac.warn.uboot.3": "重启后核对 ethaddr。",
             "mac.warn.uboot.4": "\u4ec5\u586b\u5199\u4e00\u4e2a\u6709\u6548\u7684\u5355\u64ad\u57fa\u7840\u5730\u5740\uff1b\u65e0\u6548 MAC \u5730\u5740\u53ef\u80fd\u5f71\u54cd\u7f51\u7edc\u3002",
             "mac.status.read_only": "\u5f53\u524d\u4e0d\u652f\u6301\u6301\u4e45\u4fee\u6539 MAC\u3002",
             "mac.status.verify_failed": "\u65e0\u6cd5\u901a\u8fc7\u8bfb\u56de\u786e\u8ba4\u5df2\u4fdd\u5b58\u7684 U-Boot \u57fa\u7840 MAC\u3002",

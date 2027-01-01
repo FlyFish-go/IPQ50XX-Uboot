@@ -34,10 +34,12 @@ int main(int argc, char **argv)
 	qca_smem_flash_info.flash_type = 11; qca_smem_flash_info.flash_block_size = ERASE;
 #ifdef CONFIG_H3C_LAYOUT_NX54
 	/* NX54 profile: its own OEM dual table resolves, the NX30 one does not. */
-	if (argc != 3) return 9;
+	if (argc != 5) return 9;
+	if (check(argv[3], RT3_LAYOUT_SINGLE, 0x5a80000)) return 10;
+	if (check(argv[4], RT3_LAYOUT_SINGLE, 0x5000000) != 3) return 11;
 	if ((r = check(argv[1], RT3_LAYOUT_DUAL, 0x2d40000))) { printf("NX54 dual preset FAIL %d\n", r); return 1; }
 	if (check(argv[2], RT3_LAYOUT_DUAL, 0x2800000) != 3) { puts("NX30 dual table not refused by the NX54 profile"); return 1; }
-	puts("MIBIB presets: NX54 dual resolves, NX30 table refused PASS");
+	puts("MIBIB presets: NX54 dual and merged resolve, NX30 tables refused PASS");
 	return 0;
 #endif
 	if (argc != 4) return 9;

@@ -66,6 +66,24 @@ int main(void)
  assert(h3c_boot_blink_action(1,0,0)==H3C_BLINK_WEB);
  assert(h3c_boot_blink_action(2,0,0)==H3C_BLINK_WEB);
  assert(h3c_boot_blink_action(0,0,0)==H3C_BLINK_DEFAULT);
- puts("PASS: four board reset/debounce/errors, forced web, format gate, all nonzero load codes");
+ /* WAN fallback only on explicit physical-button rescue, never HW-D or unattended. */
+ in.release_system=1; in.forced_web=0; in.format_ready=1; in.reset=H3C_RESET_HELD;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==1);
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_B,&in)==1);
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_C,&in)==1);
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_D,&in)==0);
+ assert(h3c_boot_allow_wan_fallback((enum h3c_boot_board)99,&in)==0);
+ in.format_ready=0;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==1);
+ in.reset=H3C_RESET_RELEASED;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==0);
+ in.reset=H3C_RESET_UNKNOWN;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==0);
+ in.reset=H3C_RESET_HELD; in.forced_web=1;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==0);
+ in.forced_web=0; in.release_system=0;
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,&in)==0);
+ assert(h3c_boot_allow_wan_fallback(H3C_BOOT_A,0)==0);
+ puts("PASS: four board reset/debounce/errors, forced web, format gate, wan fallback gate, all nonzero load codes");
  return 0;
 }

@@ -38,7 +38,7 @@ The BootBridge web app divides the whole process into six steps. It shows which 
 
 1. Select the model: open the [BootBridge web app](/bootbridge/) on this site and select the model from the label on the bottom of the router.
 2. Download the official firmware: the page gives the download address for the required version. For NX30 R012, it gives a download command based on the router's SN; for NX54 R014 (no longer provided by H3C), it provides a mirror download link.
-3. Upgrade the system: log in to the stock web admin and upgrade to that version in the system upgrade page. Skip this if you already have it.
+3. Only the NX30 family needs a stock upgrade. Skip this step on NX54 or if the required version is already installed.
 4. Build the bridge package: return to BootBridge, load the same official firmware, and build the bridge package.
 5. Flash the bridge package: upload it in the system upgrade page of the stock web admin. The router reboots into the bridge system.
 6. Install U-Boot: connect the computer to the router's LAN port with an Ethernet cable, set the network adapter to obtain an address automatically, and open `http://192.168.10.1` in a browser. Check the detection result. Build and download a backup first, then check it and install. After a successful install, reboot as the page tells you. The stock system boots as usual.
@@ -53,7 +53,7 @@ Files such as `appsbl.mbn` and `appsbl.partition.bin` are not firmware the stock
 
 ## Verify the installed U-Boot version
 
-BootBridge (BB2-R9) installs **v0.2.0** on the NX30 family and **v0.3.1-nx54.1** on the NX54.
+BootBridge ({{bb.rule_set}}) installs **{{bb.nx30_uboot}}** on the NX30 family and **{{bb.nx54_uboot}}** on the NX54.
 
 1. After the first boot succeeds, cut power. Hold Reset and power on. Release after the red LED has flashed three times. Open `http://192.168.10.1` in a browser to enter the rescue page (a private window is recommended; see [Enter the rescue page](/use/rescue));
 2. In "System Info", check "Hardware Family": HW-A, HW-B, HW-C or HW-D for the NX30 family, or NX54 for the NX54.
@@ -66,7 +66,7 @@ NX54 notes: H3C no longer provides official firmware R014, so BootBridge step 2 
 ## Frequently asked questions
 
 ::: details NX54 rescue page unreachable over LAN after three red flashes
-On some NX54 units, earlier U-Boot builds cannot detect the QCA8337 switch. BB2-R9 raises the GPIO36/37 drive strength from 2 mA to the stock 8 mA. If the stock system still boots, keep your original backup and repeat the installation above with a newly generated BB2-R9 package. Previously downloaded packages do not update automatically.
+On some NX54 units, earlier U-Boot builds cannot detect the QCA8337 switch. BB2-R9 raises the GPIO36/37 drive strength from 2 mA to the stock 8 mA. If the stock system still boots, keep your original backup and repeat the installation above with a newly generated {{bb.rule_set}} package. Previously downloaded packages do not update automatically.
 :::
 
 ::: details BootBridge says the version is wrong or the check failed
@@ -80,7 +80,7 @@ The official firmware you downloaded is not the required version, or the file is
 :::
 
 ::: details It says "APPSBL partition does not match the candidate"
-The stock system was upgraded online in the web admin, so the boot partitions switched to the other set. BB2-R7 does not handle this. BB2-R8 fixes it: reopen this page, check that the rule set in the technical information is BB2-R9, build the bridge package again and flash it. You can also upload the same version of the official firmware again from the stock web page, then flash the bridge package again.
+The stock system was upgraded online in the web admin, so the boot partitions switched to the other set. BB2-R7 does not handle this. BB2-R8 fixes it: reopen this page, check that the rule set in the technical information is {{bb.rule_set}}, build the bridge package again and flash it. You can also upload the same version of the official firmware again from the stock web page, then flash the bridge package again.
 :::
 
 ::: details It says the model does not match

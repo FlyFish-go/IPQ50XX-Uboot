@@ -3,8 +3,8 @@
   "zh": {
     "testing": "测试中",
     "testingNote": "NX54 测试中：完整流程只在一台 NX54 上实机验收过。请先生成并下载完整备份，并准备好串口等恢复手段；BX54E 不支持。",
-    "s1fine": "NX30 家族直接安装 U-Boot v0.2.0 正式版。生成桥接包时按文件指纹自动识别；这里的选择用于显示下载和说明。",
-    "s1fineNX54": "NX54 安装 U-Boot v0.3.1-nx54.1（修复部分机器救援页无法访问的问题）。生成桥接包时按文件指纹自动识别；这里的选择用于显示下载和说明。",
+    "s1fine": "NX30 安装 U-Boot {uboot}。固件按文件指纹自动识别。",
+    "s1fineNX54": "NX54 安装 U-Boot {uboot}。固件按文件指纹自动识别。",
     "edition": "网页版",
     "version": "网页版 {v}",
     "rulesOk": "规则目录已校验",
@@ -96,18 +96,30 @@
     "rulesLatest": "规则集 {rs} · 已是最新",
     "by": "作者",
     "manualFw": "请自行从 H3C 官网取得指定版本的官方固件，再选择下面的文件进行校验。仅支持 NX54 VER.A，不支持 BX54E。",
-    "manualFwLink": "H3C 官方已不再提供该版本固件，请前往网盘下载后拖入下方校验（如为压缩包请先解压得到 .bin 文件）。仅支持 NX54 VER.A，不支持 BX54E。",
+    "manualFwLink": "仅限 NX54 VER.A，不支持 BX54E 和 NX54-EU。下载后拖入 .bin 文件校验。",
     "openNetdisk": "前往网盘下载",
     "buttonLogin": "NX54 新机或恢复出厂后，原厂登录页只有「登录」按钮，直接点它即可。",
     "tools": "工具",
     "copy": "复制",
-    "close": "关闭"
+    "close": "关闭",
+    "needVerNoUp": "官方固件 {v}（不用先升级）",
+    "s2lNoUp": "拖入 {m} 原厂固件即可，不用先升级。",
+    "okSubNoUp": "文件校验通过。",
+    "s3tNoUp": "原厂系统不用先升级",
+    "s3lNoUp": "仅适用于 NX54 VER.A，不含 BX54E 和 NX54-EU。",
+    "stUpSkip": "不用先升级",
+    "faqANoUp": "{m} 不需要先升级原厂系统。维护页显示“暂不可安装”通常表示硬件变体（例如 BX54E 或 NX54-EU）、SBL1 或闪存型号不在支持列表中。可以按下面的顺序处理：",
+    "faqStepsNoUp": [
+      "在维护页下载诊断信息并截图（隐去序列号）",
+      "在维护页选择「返回原厂系统」恢复正常使用",
+      "将诊断信息反馈到 QQ 群或 GitHub Issues"
+    ]
   },
   "en": {
     "testing": "Testing",
     "testingNote": "NX54 is in testing: the complete flow has passed hardware acceptance on one NX54 only. Make and download a full backup first and have a recovery path such as serial ready. BX54E is unsupported.",
-    "s1fine": "NX30-family devices install final U-Boot v0.2.0 directly. The bridge is matched by file fingerprint; this choice controls downloads and guidance.",
-    "s1fineNX54": "NX54 installs U-Boot v0.3.1-nx54.1 to restore rescue page access on affected units. The bridge is matched by file fingerprint; this choice controls downloads and guidance.",
+    "s1fine": "NX30 installs U-Boot {uboot}. Firmware is identified by its fingerprint.",
+    "s1fineNX54": "NX54 installs U-Boot {uboot}. Firmware is identified by its fingerprint.",
     "edition": "Web",
     "version": "Web {v}",
     "rulesOk": "Rule catalog verified",
@@ -199,11 +211,23 @@
     "rulesLatest": "Rule set {rs} · Up to date",
     "by": "by",
     "manualFw": "Obtain the specified official firmware from H3C, then select it below for verification. Supports NX54 VER.A only; BX54E is unsupported.",
-    "manualFwLink": "H3C no longer provides this firmware version. Download it from the mirror link below (extract the .bin file if archived), then drop it below for verification. Supports NX54 VER.A only; BX54E is unsupported.",
+    "manualFwLink": "NX54 VER.A only. Excludes BX54E and NX54-EU. Drop the downloaded .bin here to verify it.",
     "openNetdisk": "Open download link",
     "buttonLogin": "A new or factory-reset NX54 shows a “Login” button without a password field. Click Login to continue.",
     "tools": "Tools",
     "copy": "Copy",
-    "close": "Close"
+    "close": "Close",
+    "needVerNoUp": "Official file {v} (no upgrade needed)",
+    "s2lNoUp": "Drop the {m} firmware here. The router does not need upgrading first.",
+    "okSubNoUp": "File verified.",
+    "s3tNoUp": "No stock upgrade needed",
+    "s3lNoUp": "NX54 VER.A only. Excludes BX54E and NX54-EU.",
+    "stUpSkip": "Not required",
+    "faqANoUp": "{m} does not require a stock upgrade first. \"Not installable\" usually means an unsupported hardware variant (such as BX54E or NX54-EU), SBL1, or flash chip. Try this:",
+    "faqStepsNoUp": [
+      "Download diagnostics and take a screenshot (hide the serial number)",
+      "Choose 'Return to OEM system' to restore normal operation",
+      "Share the diagnostics in GitHub Issues"
+    ]
   }
 }

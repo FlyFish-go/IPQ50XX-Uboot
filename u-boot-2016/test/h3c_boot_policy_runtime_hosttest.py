@@ -38,16 +38,26 @@ static int prep_error,load_error,fdt_error,lan_error,nest,bad_config;
 static int dispatch_error;
 static unsigned gpio_seen;
 static u32 cfg;
+static char ethrotate_cur[16], ethrotate_at_httpd[16];
+static int wan_fallback_cur, wan_fallback_at_httpd;
+void failsafe_set_wan_fallback(int allow) { wan_fallback_cur = allow; }
 int setenv(const char *k,const char *v) {
  assert(strcmp(k,"bootcmd")&&strcmp(k,"bootargs"));
  if(!strcmp(k,"ipaddr")) assert(!strcmp(v,"192.168.10.1"));
  if(!strcmp(k,"ethact")||!strcmp(k,"ethprime")) assert(!strcmp(v,"eth1"));
+ if(!strcmp(k,"ethrotate")) snprintf(ethrotate_cur,sizeof(ethrotate_cur),"%s",v ? v : "");
  return lan_error;
 }
 int run_command(const char *s,int flags) {
  (void)flags;
  if(!strcmp(s,"bootipq")) { char *arg[]={"bootipq"}; boot++; if(dispatch_error) return dispatch_error; return do_bootipq(0,0,1,arg); }
- if(!strcmp(s,"httpd")) { web++; if(nest) h3c_boot_recovery(); return 0; }
+ if(!strcmp(s,"httpd")) {
+  web++;
+  snprintf(ethrotate_at_httpd,sizeof(ethrotate_at_httpd),"%s",ethrotate_cur);
+  wan_fallback_at_httpd = wan_fallback_cur;
+  if(nest) h3c_boot_recovery();
+  return 0;
+ }
  assert(!strncmp(s,"setenv fdt_high ",16)); return fdt_error;
 }
 static unsigned long now_ms, hold_ms;
@@ -82,11 +92,22 @@ static void reset(void) {
  dispatch_error=0; prep_error=load_error=fdt_error=lan_error=nest=bad_config=0; ready=1;
  for(i=0;i<20;i++) levels[i]=1;
  now_ms=0; hold_ms=1000000; leds=0; mesh_hold_ms=0;
+ ethrotate_cur[0]=0; ethrotate_at_httpd[0]=0;
+ wan_fallback_cur=0; wan_fallback_at_httpd=-1;
 }
+#ifdef CONFIG_TARGET_IPQ5018_H3C_HW_D
+#define EXPECT_BTN_WAN 0
+#define EXPECT_BTN_ROTATE "no"
+#else
+#define EXPECT_BTN_WAN 1
+#define EXPECT_BTN_ROTATE "yes"
+#endif
 int main(void) {
  int i; char *arg[]={"bootipq"};
 #ifdef TEST_FORCED_WEB
- reset(); h3c_release_autoboot(); assert(web==1&&boot==0&&reads==0);
+ reset(); h3c_release_autoboot();
+ assert(web==1&&boot==0&&reads==0);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
 #else
  reset(); h3c_release_autoboot();
  assert(boot==1&&prepare==1&&load==1&&web==0&&reads==5&&delays==4);
@@ -97,12 +118,19 @@ int main(void) {
 #endif
  reset(); for(i=0;i<20;i++) levels[i]=0;
  h3c_release_autoboot(); assert(web==1&&boot==0);
+ assert(!strcmp(ethrotate_at_httpd,EXPECT_BTN_ROTATE)&&wan_fallback_at_httpd==EXPECT_BTN_WAN);
+ assert(!strcmp(ethrotate_cur,"no")&&wan_fallback_cur==0);
  reset(); for(i=0;i<20;i++) levels[i]=i%2;
  h3c_release_autoboot(); assert(web==1&&boot==0&&reads==20);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
  reset(); levels[2]=-5; h3c_release_autoboot(); assert(web==1&&boot==0);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
  reset(); bad_config=1; h3c_release_autoboot(); assert(web==1&&boot==0&&reads==0);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
  reset(); dispatch_error=-19; h3c_release_autoboot(); assert(web==1&&boot==1&&prepare==0);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
  reset(); ready=0; h3c_release_autoboot(); assert(web==1&&boot==0);
+ assert(!strcmp(ethrotate_at_httpd,"no")&&wan_fallback_at_httpd==0&&wan_fallback_cur==0);
  reset(); lan_error=1; levels[0]=levels[1]=levels[2]=levels[3]=levels[4]=0;
  /* The flash selector keeps sampling the held key after HELD. */
  for(i=5;i<20;i++) levels[i]=0;
@@ -123,6 +151,8 @@ int main(void) {
  /* Mesh alone drives the same selector (RESET stays released). */
  reset(); hold_ms=0; mesh_hold_ms=1000000;
  h3c_release_autoboot(); assert(web==1&&boot==0);
+ assert(!strcmp(ethrotate_at_httpd,EXPECT_BTN_ROTATE)&&wan_fallback_at_httpd==EXPECT_BTN_WAN);
+ assert(!strcmp(ethrotate_cur,"no")&&wan_fallback_cur==0);
  reset(); hold_ms=0; mesh_hold_ms=1500;
  h3c_release_autoboot(); assert(web==0&&boot==1&&load==1&&leds>0);
  puts("PASS RESET/Mesh flash selector 0/1/2/3");

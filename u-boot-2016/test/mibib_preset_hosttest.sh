@@ -8,6 +8,7 @@ test/mibib_presets_hosttest.sh --generate 1 1 "$dir/dual.bin"
 test/mibib_presets_hosttest.sh --generate 1 2 "$dir/single.bin"
 test/mibib_presets_hosttest.sh --generate 1 3 "$dir/xl.bin"
 test/mibib_presets_hosttest.sh --generate 2 1 "$dir/nx54-dual.bin"
+test/mibib_presets_hosttest.sh --generate 2 2 "$dir/nx54-big.bin"
 # SHA-256 of the previous rt3BuildMibib() outputs, including both copies and padding.
 (
     cd "$dir"
@@ -31,5 +32,5 @@ gcc -std=gnu99 -Wall -Wextra -DRT3_MIBIB_HOST_TEST -Itest/rt3000_b_layout_stubs 
 "$dir/t" "$dir/dual.bin" "$dir/single.bin" "$dir/xl.bin"
 gcc -std=gnu99 -Wall -Wextra -DRT3_MIBIB_HOST_TEST -DCONFIG_H3C_LAYOUT_NX54 -Itest/rt3000_b_layout_stubs -Iinclude -Itest \
   -o "$dir/t54" test/mibib_preset_hosttest.c failsafe/modules/rt3000_mibib.c
-"$dir/t54" "$dir/nx54-dual.bin" "$dir/dual.bin"
+"$dir/t54" "$dir/nx54-dual.bin" "$dir/dual.bin" "$dir/nx54-big.bin" "$dir/single.bin"
 node test/mibib_preset_ui_test.js failsafe/fsdata/main.js

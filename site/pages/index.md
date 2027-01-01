@@ -45,7 +45,7 @@ U-Boot 是路由器通电后最先运行的程序之一，由它决定启动哪�
 |---|---|---|
 | [BootBridge 网页安装](/install/bootbridge) | H3C NX30、RT3000、RC3000、RW3000、NX54 | 不用 |
 | [TTL 串口安装](/install/ttl) | 其他已验证的机型 | 要 |
-| [RAM 试跑](/install/ram-trial) | 未验证的机型，只给测试者 | 要，不写闪存 |
+| [RAM 试跑](/install/ram-trial) | 先在内存中启动 | 要，不写闪存 |
 
 不拆机的[系统内安装](/install/shell)（Telnet / SSH）还在调研。
 

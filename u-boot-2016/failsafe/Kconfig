@@ -23,10 +23,12 @@ config FAILSAFE_MIBIB_PROFILE
     default 1 if H3C_IPQ5018_COMMON
     default 3 if TARGET_IPQ5018_CMCC_MR3000D_CI
     default 4 if TARGET_IPQ5018_HW3000B1
-    default 5 if TARGET_IPQ5018_RUIJIE_RG_MA3063
+    default 5 if TARGET_IPQ5018_RUIJIE_RG_MA3063 || TARGET_IPQ5018_RUIJIE_RG_MA3063_V3
     default 6 if TARGET_IPQ5018_XIAOMI_CR8806
     default 7 if TARGET_IPQ6018_ZN_M2
     default 8 if TARGET_IPQ5018_CMCC_RAX3000Q
+    default 9 if TARGET_IPQ5018_LINGYAN_LYW_30M || TARGET_IPQ5018_CUCC_VS010
+    default 10 if TARGET_IPQ5018_TCL_T30_PRO
     default 0
     help
       Select a verified factory MIBIB layout for the rescue page.
@@ -35,6 +37,11 @@ config FAILSAFE_MIBIB_PROFILE
 config FAILSAFE_MIBIB_PRESETS
     bool
     depends on (ARCH_IPQ5018 || IPQ_BOOTCONFIG_NAND_RESCUE) && !H3C_IPQ5018_COMMON
+    default y if TARGET_IPQ5018_CMCC_MR3000D_CI || TARGET_IPQ5018_HW3000B1 || \
+                 TARGET_IPQ5018_RUIJIE_RG_MA3063 || TARGET_IPQ5018_RUIJIE_RG_MA3063_V3 || \
+                 TARGET_IPQ5018_XIAOMI_CR8806 || TARGET_IPQ6018_ZN_M2 || \
+                 TARGET_IPQ5018_CMCC_RAX3000Q || TARGET_IPQ5018_LINGYAN_LYW_30M || \
+                 TARGET_IPQ5018_CUCC_VS010 || TARGET_IPQ5018_TCL_T30_PRO
     help
       Check the SMEM machine ID and board-specific NAND parameters before
       writing a MIBIB on targets with a merged rootfs preset.
@@ -67,6 +74,13 @@ config FAILSAFE_BOARD_ID
       (<id> = the defconfig name). The web U-Boot update installs an ELF
       only when it holds exactly one mark naming this board. Empty: the
       web U-Boot update refuses every image (install over TTL instead).
+
+config FAILSAFE_MAC_ENV_ONLY
+    bool
+    default y if TARGET_IPQ5018_CMCC_RAX3000Q
+    help
+      Manage only U-Boot ethaddr through the existing environment backend.
+      Do not access calibration storage even when ART offsets are configured.
 
 config FAILSAFE_MAC_MANAGEMENT
     bool "Enable Web Failsafe MAC management"

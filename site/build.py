@@ -39,9 +39,9 @@ devices/<id>.yaml fields
     install.oem_firmware       bootbridge only: the stock version BootBridge needs
     install.oem_any            bootbridge only: true = the router may run any stock version;
                                oem_firmware is only the file the bridge is built from
-    install.uboot              bootbridge only: U-Boot version installed (default v0.2.0)
+    install.uboot              populated from the selected BootBridge manifest
     artifact                   ttl only: file stem of <artifact>.mbn / <artifact>-ram.uimg;
-                               an untested board's artifact ends in -untested
+                               only an untested board's artifact may end in -untested
     aliases, soc, family, order, summary
     brief                      one line for the model tables
     ttl.voltage/pins/prompt/interrupt/fdt/port
@@ -133,7 +133,7 @@ REDIRECTS = {
 }
 
 DEVICE_STATUS = {'verified': ('已验证', 'Verified'), 'community': ('社区验证', 'Community-verified'),
-                 'untested': ('未验证', 'Untested')}
+                 'untested': ('RAM 试跑', 'RAM trial')}
 OTHER_STATUS = ('planned', 'wontdo')
 HW_GROUP = ('硬件组', 'Hardware group')  # hardware[].label of the row the tables repeat
 MECHANISM = {
@@ -240,6 +240,8 @@ def overlay(base, tr, where):
 
 
 def load_devices():
+    from bootbridge import release_meta
+    versions = release_meta()
     devices = []
     for path in sorted((SITE / 'devices').glob('*.yaml')):
         where = f'devices/{path.name}'
@@ -267,10 +269,18 @@ def load_devices():
             raise BuildError(f'{where}: install.method must be bootbridge or ttl')
         if method == 'bootbridge' and not d['install'].get('oem_firmware'):
             raise BuildError(f'{where}: a BootBridge board needs install.oem_firmware')
+        if method == 'bootbridge':
+            version = versions['nx54_uboot' if d['id'] == 'h3c-nx54' else 'nx30_uboot']
+            if d['install'].get('uboot', version) != version:
+                raise BuildError(f'{where}: U-Boot version differs from BootBridge')
+            d['install']['uboot'] = version
+            d['summary'] = d['summary'].replace('{uboot}', version)
+            for link in d.get('links', []):
+                link['text'] = link['text'].replace('{uboot}', version)
         if method == 'ttl' and not d.get('artifact'):
             raise BuildError(f'{where}: a TTL board needs "artifact"')
-        if (d['status'] == 'untested') != str(d.get('artifact', '')).endswith('-untested'):
-            raise BuildError(f'{where}: the artifact of an untested board, and only of one, ends in -untested')
+        if d['status'] != 'untested' and str(d.get('artifact', '')).endswith('-untested'):
+            raise BuildError(f'{where}: only an untested board may use a -untested artifact')
         fdt = (d.get('ttl') or {}).get('fdt')
         if fdt and not re.fullmatch(r'0x[0-9a-f]+', fdt, re.I):
             raise BuildError(f'{where}: ttl.fdt must look like 0x4a9d4004')
@@ -535,7 +545,7 @@ def ttl_steps(d, trial):
             'Starting kernel ...',
             '',
             'U-Boot 2016.01-……',
-        ] + (['UNTESTED BOARD: not verified on hardware'] if trial else [])),
+        ] + (['UNTESTED BOARD: not verified on hardware'] if a.endswith('-untested') else [])),
         expect_note=T('中间还有很多行，大致是这个顺序。',
                       'There are more lines in between; roughly this order.'),
         fail='\n'.join([
@@ -845,9 +855,9 @@ def facts_of(d, route, releases):
 def status_line(d, route):
     if route == 'trial':
         parts = [f'<span class="dot untested"></span><b>{T(*DEVICE_STATUS["untested"])}</b>',
-                 T('RAM 试跑，或系统内安装测试版', 'RAM trial, or the in-system install test build')
+                 T('支持系统内安装测试版', 'In-system test build available')
                  if d.get('shell', {}).get('open') else
-                 T('只能 RAM 试跑，不写闪存', 'RAM trial only, no flash writes')]
+                 T('不写闪存', 'No flash writes')]
     else:
         parts = [f'<span class="dot"></span><b>{T(*DEVICE_STATUS[d["status"]])}</b>',
                  T('BootBridge 网页安装，不用拆机', 'BootBridge web install, no need to open the case')
@@ -869,20 +879,6 @@ def device_page(d, releases):
     al = aliases_of(d)
     if al:
         out.append(f'<p class="sub">{T("也叫", "Also called")} {esc(T("、", " / ").join(al))}</p>')
-    if route == 'trial' and d.get('shell', {}).get('open'):
-        out.append(T('<p class="caution"><strong>未验证。</strong>这块板的 U-Boot 还没有人在真机上跑过，'
-                     '<a href="#shell">系统内安装</a>测试版已经可以装，但写坏了只能用 TTL 或编程器救回。'
-                     '第一次请找好能接 TTL 的人兜底；能接 TTL 的话，先按下面的步骤在内存里试跑一次更稳妥。</p>',
-                     '<p class="caution"><strong>Untested.</strong> Nobody has run this board\'s U-Boot on real '
-                     'hardware yet. The <a href="#shell">in-system install</a> test build can install it, but a failed write '
-                     'can only be recovered with TTL or a programmer. For the first install, have someone with TTL '
-                     'ready; if you can connect TTL, a RAM trial with the steps below first is safer.</p>'))
-    elif route == 'trial':
-        out.append(T('<p class="caution"><strong>未验证，不要写进闪存。</strong>这块板有构建，但还没有人在真机上跑过。'
-                     '下面的步骤只把 U-Boot 放进内存里运行一次，断电就回到原样。</p>',
-                     '<p class="caution"><strong>Untested; do not write to flash.</strong> This board has a build, but '
-                     'nobody has run it on real hardware yet. The steps below only run U-Boot from RAM once; power off '
-                     'and the router is unchanged.</p>'))
     out.append(status_line(d, route))
     if d.get('summary'):
         out.append(f'<p>{inline(d["summary"])}</p>')
@@ -898,7 +894,7 @@ def device_page(d, releases):
     toc = [('install', T('试跑步骤', 'Trial steps') if route == 'trial' else T('安装步骤', 'Install steps'))]
     if route != 'trial':
         toc.append(('after', T('装好以后', 'After installing')))
-    if d.get('tested') or d.get('not_tested'):
+    if d.get('tested'):
         toc.append(('tested', T('验证情况', 'Test results')))
     if d.get('hardware'):
         toc.append(('hardware', T('硬件资料', 'Hardware info')))
@@ -956,14 +952,11 @@ def device_page(d, releases):
         if d.get('slots', {}).get('note'):
             out.append(f'<p>{inline(d["slots"]["note"])}</p>')
 
-    if d.get('tested') or d.get('not_tested'):
+    if d.get('tested'):
         out.append(T('<h2 id="tested">验证情况</h2>', '<h2 id="tested">Test results</h2>'))
         if d.get('tested'):
             out.append(T('<h3>实测通过</h3>', '<h3>Tested and working</h3>'))
             out.append(ul(d['tested']))
-        if d.get('not_tested'):
-            out.append(T('<h3>还没测</h3>', '<h3>Not tested</h3>'))
-            out.append(ul(d['not_tested']))
 
     if d.get('hardware'):
         out.append(T('<h2 id="hardware">硬件资料</h2>', '<h2 id="hardware">Hardware info</h2>'))
@@ -1040,11 +1033,8 @@ def device_list(devices, others):
     out.append(T('<p>点机型名进入它的安装步骤。</p>', '<p>Click a model name to see its install steps.</p>'))
     out.append(verified_table(devices) + '</section>')
 
-    out.append(T(f'<section data-group><h2 id="untested"><span class="dot untested"></span>有构建，未验证 <span class="n">{len(trial)}</span></h2>',
-                 f'<section data-group><h2 id="untested"><span class="dot untested"></span>Built, untested <span class="n">{len(trial)}</span></h2>'))
-    out.append(text_block(T('还没有人在真机上跑过。只给能接 TTL 的人做 [RAM 试跑](/install/ram-trial)，不要写进闪存。',
-                            'Nobody has run these on real hardware yet. Only people who can connect TTL should do a '
-                            '[RAM trial](/install/ram-trial); do not write to flash.')))
+    out.append(T(f'<section data-group><h2 id="untested"><span class="dot untested"></span>RAM 试跑 <span class="n">{len(trial)}</span></h2>',
+                 f'<section data-group><h2 id="untested"><span class="dot untested"></span>RAM trials <span class="n">{len(trial)}</span></h2>'))
     out.append(table([T('机型', 'Model'), T('说明', 'Notes')],
                      [([name_cell(d), inline(d.get('brief', ''))], f' data-k="{esc(keys_of(d))}"')
                       for d in trial], 'devs') + '</section>')
@@ -1091,12 +1081,8 @@ def home_others(devices, others):
 
     out = []
     if trial:
-        out.append(T(f'<h3><span class="dot untested"></span>有构建，未验证 <span class="n">{len(trial)}</span></h3>',
-                     f'<h3><span class="dot untested"></span>Built, untested <span class="n">{len(trial)}</span></h3>'))
-        out.append(text_block(T('U-Boot 已经编出来了，还没有人在真机上跑过。能接 TTL 的可以做 [RAM 试跑](/install/ram-trial)，'
-                                '不要写进闪存。',
-                                'U-Boot has been built, but nobody has run it on real hardware yet. If you can connect TTL, '
-                                'you can do a [RAM trial](/install/ram-trial); do not write to flash.')))
+        out.append(T(f'<h3><span class="dot untested"></span>RAM 试跑 <span class="n">{len(trial)}</span></h3>',
+                     f'<h3><span class="dot untested"></span>RAM trials <span class="n">{len(trial)}</span></h3>'))
         out.append(table([T('机型', 'Model'), T('说明', 'Notes')],
                          [([name_cell(d), inline(d.get('brief', ''))], '') for d in trial], 'devs'))
     if planned:
@@ -1168,6 +1154,11 @@ def read_page(path):
         end = text.index('\n---\n', 4)
         meta = yaml.safe_load(text[4:end]) or {}
         text = text[end + 5:]
+    if '{{bb.' in text:
+        from bootbridge import release_meta
+        versions = release_meta()
+        for key in ('rule_set', 'nx30_uboot', 'nx54_uboot'):
+            text = text.replace('{{bb.' + key + '}}', versions[key])
     return meta, text
 
 

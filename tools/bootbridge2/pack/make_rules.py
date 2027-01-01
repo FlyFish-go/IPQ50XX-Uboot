@@ -29,13 +29,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "..", "release-tools"))
 import appsbl_packager  # noqa: E402  (MBN contract shared with the U-Boot release)
 
-# Board groups. A and C have their own OEM boot routes. HW-B and HW-D share
-# mp02.1 / machid 0x08040000; only HW-D boards carry a 5 GHz FEM, which shows
-# in the factory calibration block (ART + 0x26800): +0x3a 0x60/0x50 and
-# +0x45 0x09/0x01. A FEM-less HW-D (RC3000 B0) therefore gets the HW-B build,
-# which was bench-verified to run on HW-D.
-BOARD_RULES = """\
-board A layout=nx30 route=mp03.1 machid=0x08040001
+# Board groups. A and C have their own OEM boot routes. HW-A shares
+# mp03.1 / machid 0x08040001 and the 40 MiB dual-slot layout with NX54-EU
+# (issue #6), so board A also binds the reviewed NX30-family ENV productnames.
+# HW-B and HW-D share mp02.1 / machid 0x08040000; only HW-D boards carry a
+# 5 GHz FEM, which shows in the factory calibration block (ART + 0x26800):
+# +0x3a 0x60/0x50 and +0x45 0x09/0x01. A FEM-less HW-D (RC3000 B0) therefore
+# gets the HW-B build, which was bench-verified to run on HW-D.
+NX30_PRODUCTS = "NX30|NX30_2i5x|RX3000|RT3000|RC3000|RW3000|RW3010"
+BOARD_RULES = f"""\
+board A layout=nx30 route=mp03.1 machid=0x08040001 product={NX30_PRODUCTS}
 board C layout=nx30 route=mp03.1-c2 machid=0x08040101
 board D layout=nx30 route=mp02.1 machid=0x08040000 art5g@0=01000404 art5g@3a=60 art5g@45=09
 board B layout=nx30 route=mp02.1 machid=0x08040000 art5g@0=01000404 art5g@3a=50 art5g@45=01
@@ -141,10 +144,16 @@ def nand_rule(p):
             f"nand.oob={p['raw_spare_bytes']}")
 
 
+# Preserve the reviewed installation policy when regenerating public packs.
+RELEASE_HOLDS = ('h3c-oem-a1a5-128m-2k-sp64-p2048-e131072', 'h3c-oem-e521-128m-2k-sp128')
+RELEASE_PROFILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
+                                'bootbridge', 'nx30-oem-bridge', 'tools', 'nand_profiles.generated.json')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--candidates", required=True)
-    ap.add_argument("--nand-profiles", required=True)
+    ap.add_argument("--nand-profiles", default=RELEASE_PROFILES)
     ap.add_argument("--set", required=True)
     ap.add_argument("--dist", help="extracted release folders HW-<board>/<model>-ECC<n>/")
     ap.add_argument("--auto", help="folder with the per-board NAND-auto images h3c-hw-<x>.mbn")
@@ -180,6 +189,15 @@ def main():
     used = sorted({c["nand_profile_id"] for c in cands["candidates"]})
     if a.nx54:
         used = sorted(set(used) | {pid for pid, _ in NX54_NANDS})
+    if a.auto and re.fullmatch(r"BB2-R[0-9]+", a.set):
+        for pid in RELEASE_HOLDS:
+            if pid in used:
+                held.setdefault(pid, "unverified")
+        with open(RELEASE_PROFILES) as source:
+            approved = {p["profile_id"]: p for p in json.load(source)["profiles"]}
+        for pid in used:
+            if pid not in approved or pid not in profiles or nand_rule(profiles[pid]) != nand_rule(approved[pid]):
+                sys.exit(f"unreviewed NAND identity or aliases: {pid}")
     missing = [u for u in used if u not in profiles]
     if missing:
         sys.exit(f"candidates use unknown NAND profiles: {missing}")

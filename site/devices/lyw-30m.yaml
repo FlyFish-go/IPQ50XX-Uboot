@@ -2,12 +2,12 @@ id: lyw-30m
 order: 20
 vendor: 领研（联通）
 name: LYW-30M
-aliases: [LYW-30M, 联通 VS010, 联通 VS010 MAX]
+aliases: [LYW-30M, 联通 VS010（MP03.3）]
 soc: IPQ5018
 status: verified
 family: 联通 / 领研 LYW-30M
-summary: "联通 VS010 家族的原厂硬件，已实机刷入并冷启动通过；LED 和按键没有逐项测。"
-brief: "VS010 等同硬件机型没有逐台验证"
+summary: "AP-MP03.3（machid `0x8040002`）原厂硬件，已实机刷入并冷启动通过；LED 和按键没有逐项测。不适用于 MP02.1 批次的 VS010 / CMLYQ706X，也不要直接套用到联通 VS010 MAX。"
+brief: "MP03.3（0x8040002）；同硬件 MP03.3 版 VS010 未逐台验证，不适用于 MP02.1 VS010 / CMLYQ706X 和 VS010 MAX"
 artifact: ipq5018_lingyan_lyw_30m
 hardware:
   - { label: 闪存, value: "NAND（DS35M1GA，ECC 4 位，U-Boot 自动识别）" }
@@ -25,10 +25,10 @@ not_tested:
   - "LED 颜色和闪烁节奏的逐项核对"
   - "系统内安装：只在 qemu 模拟里测过（用本机型的分区备份），还没有用户实机装过"
 warnings:
-  - "**电信 / 爱飞迅 CMLYQ706X 不适用于本构建。** 有用户的 CMLYQ706X 实测 machid 是 `0x8040000`，和 LYW-30M 的 `0x8040002` 不同，刷入后无法启动，只能用编程器恢复（[#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)）。网上说它和 LYW-30M 同硬件，这个说法不可信。"
+  - "**电信 / 爱飞迅 CMLYQ706X 和 MP02.1 批次的联通 VS010 不适用于本构建**，请看独立页面 [联通 / 电信 VS010 / CMLYQ706X（MP02.1）](/devices/cucc-vs010)。有用户的 CMLYQ706X 实测 machid 是 `0x8040000`，和 LYW-30M（MP03.3）的 `0x8040002` 不同，串口、按键、指示灯和交换芯片复位引脚也全部不同，误刷本构建后无法正常启动（[#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)）。网上说它和 LYW-30M 同硬件，这个说法不可信。"
   - "刷入前先在 TTL 里核对板级 ID：必须是 `0x8040002`。不是这个值就不要刷，哪怕型号、外观都对得上。"
-  - "同硬件但没有逐台验证：联通 VS010、联通 VS010 MAX。这些型号和 LYW-30M 是同一套硬件，**未实机验证**。"
-  - "部分 VS010 MAX 批次可能用 RTL8366 / RTL8367 系列交换芯片，而不是 QCA8337。那样本 U-Boot 的网口会不通。刷入前一定先做 RAM 试跑，确认网口和救援页正常。"
+  - "同硬件但没有逐台验证：仅指同样是 AP-MP03.3（`0x8040002`）且使用 QCA8337 的联通 VS010，**未实机验证**。"
+  - "**联通 VS010 MAX 不支持系统内安装，也不应直接按本页刷入。** 它的板号（`0x8040002`）和分区表虽与 LYW-30M 一样，但部分批次用 RTL8366 / RTL8367 系列交换芯片而非 QCA8337，会导致本 U-Boot 的网口不通；在第三方固件上系统内安装程序分不出 MAX 和 LYW-30M，请不要在 MAX 上运行系统内安装，也不要跳过 RAM 试跑直接写闪存。"
   - "被第三方工具（如 uBootKit）改过 CDT 的联通 VS010，板级 ID 可能不是 `0x8040002`，不适用于本构建。"
 slots:
   mechanism: bootconfig
@@ -37,7 +37,7 @@ install:
   method: ttl
 shell:
   open: true
-  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装。"
+  access: "能用 SSH 或 Telnet 以 root 登录（原厂系统或第三方固件都行）就能装；仅适用于 MP03.3（`0x8040002`）的 LYW-30M / VS010，**不要在联通 VS010 MAX 上运行**。"
 ttl:
   pins: GPIO20/21
   fdt: "0x4a9c4004"

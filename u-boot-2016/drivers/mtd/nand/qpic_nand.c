@@ -1171,8 +1171,8 @@ int rt3_named_nand_write_window_open(struct mtd_info *mtd, const char *name,
 	unsigned int i, matches = 0;
 	size_t name_len;
 
-	if (!name)
-		return -EINVAL;
+	if (!name || rt3_flash_reboot_lock)
+		return !name ? -EINVAL : -EROFS;
 	name_len = strnlen(name, RT3_LAYOUT_PARTITION_NAME_LEN);
 	if (!name_len || name_len >= RT3_LAYOUT_PARTITION_NAME_LEN ||
 	    rt3_fw_window.open || !mtd ||
@@ -1229,6 +1229,129 @@ int rt3_named_nand_write_window_open(struct mtd_info *mtd, const char *name,
 	mtd->flags |= MTD_WRITEABLE;
 	return 0;
 #endif
+}
+
+#include <oemdata_restore.h>
+/* Exact-extent aperture for H3C OEM data restore across A/B/C/D/NX54.
+ * Unlike rt3_named_nand_write_window_open() (B-only), this only ever opens
+ * one of the model's exact OEM data extents, even when the live table is the
+ * NX30 extra-large single rootfs layout.
+ */
+int rt3_oemdata_write_window_open(struct mtd_info *mtd, const char *name,
+				  u64 offset, u64 size)
+{
+	const struct oemdata_part *part;
+	struct rt3_layout layout, verified_layout;
+	const struct rt3_named_smem_table *table;
+	const struct rt3_named_smem_part *found_named = NULL, *found_root = NULL;
+	struct oemdata_smem named = { 0 }, root = { 0 };
+	struct oemdata_window win;
+	u32 start_blocks = 0, size_blocks = 0;
+	u64 block_count;
+	unsigned int i, named_matches = 0, root_matches = 0;
+	size_t name_len;
+
+	if (!name || rt3_flash_reboot_lock)
+		return !name ? -EINVAL : -EROFS;
+	name_len = strnlen(name, RT3_LAYOUT_PARTITION_NAME_LEN);
+	if (!name_len || name_len >= RT3_LAYOUT_PARTITION_NAME_LEN ||
+	    rt3_fw_window.open || !mtd || !size ||
+	    mtd != &nand_info[CONFIG_NAND_FLASH_INFO_IDX] ||
+	    !mtd->erasesize || !mtd->writesize ||
+	    mtd->erasesize != qca_smem_flash_info.flash_block_size ||
+	    offset > mtd->size || size > mtd->size - offset ||
+	    (offset % mtd->erasesize) || (size % mtd->erasesize))
+		return -EINVAL;
+	if (mtd->type != MTD_NANDFLASH ||
+	    mtd->size != (128ULL << 20) ||
+	    mtd->erasesize != (128U << 10) ||
+	    mtd->writesize != 2048)
+		return -EROFS;
+
+	part = oemdata_find_name(name);
+	if (!part || offset != part->off || size != part->size)
+		return -EROFS;
+
+#ifdef CONFIG_H3C_QPIC_DUAL_ECC
+	if (!h3c_nand_ecc_write_allowed(mtd, offset, size))
+		return -EROFS;
+#endif
+
+	rt3_layout_invalidate_cache();
+	if (rt3_layout_read(&layout) ||
+	    (layout.mode != RT3_LAYOUT_DUAL && layout.mode != RT3_LAYOUT_SINGLE))
+		return -EROFS;
+
+	table = get_smem_ptable_addr();
+	if (!table || !table->len || table->len > RT3_NAMED_SMEM_PART_MAX)
+		return -EROFS;
+	for (i = 0; i < table->len; i++) {
+		if (!memchr(table->parts[i].name, '\0', sizeof(table->parts[i].name)))
+			return -EROFS;
+		if (!strcmp(table->parts[i].name, part->name)) {
+			found_named = &table->parts[i];
+			named_matches++;
+		}
+		if (!strcmp(table->parts[i].name, "rootfs")) {
+			found_root = &table->parts[i];
+			root_matches++;
+		}
+	}
+	if (named_matches > 1 || root_matches > 1)
+		return -EROFS;
+
+	block_count = mtd->size / mtd->erasesize;
+	if (found_named) {
+		if (!found_named->size || found_named->start >= block_count ||
+		    found_named->size > block_count - found_named->start ||
+		    smem_getpart((char *)part->name, &start_blocks, &size_blocks) ||
+		    start_blocks != found_named->start ||
+		    size_blocks != found_named->size)
+			return -EROFS;
+		named.have = 1;
+		named.off = (u64)found_named->start * mtd->erasesize;
+		named.size = (u64)found_named->size * mtd->erasesize;
+	} else if (!smem_getpart((char *)part->name, &start_blocks, &size_blocks)) {
+		return -EROFS;
+	}
+
+	if (found_root) {
+		if (!found_root->size || found_root->start >= block_count ||
+		    found_root->size > block_count - found_root->start ||
+		    smem_getpart((char *)"rootfs", &start_blocks, &size_blocks) ||
+		    start_blocks != found_root->start ||
+		    size_blocks != found_root->size)
+			return -EROFS;
+		root.have = 1;
+		root.off = (u64)found_root->start * mtd->erasesize;
+		root.size = (u64)found_root->size * mtd->erasesize;
+	} else if (!smem_getpart((char *)"rootfs", &start_blocks, &size_blocks)) {
+		return -EROFS;
+	}
+
+	if (oemdata_window(part, &named, &root,
+			   layout.mode == RT3_LAYOUT_SINGLE, &win) ||
+	    strcmp(win.name, part->name) ||
+	    win.off != offset || win.size != size ||
+	    rt3_layout_read(&verified_layout) ||
+	    verified_layout.fingerprint != layout.fingerprint)
+		return -EROFS;
+
+#ifdef CONFIG_H3C_QPIC_EXACT_WRITE_WINDOW
+	{
+		int ret = nx30_d_qpic_write_window_open(mtd, offset, size,
+							mtd->ecc_strength);
+		if (ret)
+			return ret;
+	}
+#endif
+	rt3_fw_window.mtd = mtd;
+	rt3_fw_window.start = offset;
+	rt3_fw_window.end = offset + size;
+	rt3_fw_window.old_flags = mtd->flags;
+	rt3_fw_window.open = 1;
+	mtd->flags |= MTD_WRITEABLE;
+	return 0;
 }
 
 #endif
@@ -1536,10 +1659,11 @@ static int nx30_d_protect_set(void *context, unsigned int value)
 int nx30_d_qpic_write_window_open(struct mtd_info *mtd, u64 offset, u64 size,
                                   unsigned int ecc_bits)
 {
- int ret;
+ int ret, xl_rootfs_valid = 0;
  struct nx30_d_qpic_window_core checked={0};
  struct nx30_d_protect_io io={mtd,nx30_d_protect_get,nx30_d_protect_set};
- if (nx30_d_nand_window.core.open || nx30_d_nand_window.protection.fault || !mtd ||
+ if (rt3_flash_reboot_lock || nx30_d_nand_window.core.open ||
+     nx30_d_nand_window.protection.fault || !mtd ||
      mtd != &nand_info[CONFIG_QPIC_NAND_NAND_INFO_IDX] ||
      mtd->type != MTD_NANDFLASH || mtd->size != (128ULL<<20) ||
      mtd->erasesize != 0x20000 || mtd->writesize != 0x800 ||
@@ -1551,7 +1675,35 @@ int nx30_d_qpic_write_window_open(struct mtd_info *mtd, u64 offset, u64 size,
  if (ret || mtd->ecc_strength!=ecc_bits ||
      !h3c_nand_ecc_write_allowed(mtd,offset,size))
   return ret?ret:-EROFS;
- ret=nx30_d_qpic_window_core_open(&checked,mtd,1,ecc_bits,offset,size);
+#ifdef CONFIG_TARGET_IPQ5018_H3C_HW_D
+ if (nx30_d_qpic_xl_extent(offset,size)) {
+  struct rt3_layout layout, verified_layout;
+  u32 start_blocks = 0, size_blocks = 0;
+  u64 block_count = mtd->size / mtd->erasesize;
+  rt3_layout_invalidate_cache();
+  if (!rt3_layout_read(&layout) &&
+      layout.mode == RT3_LAYOUT_SINGLE &&
+      layout.count == 1 &&
+      !strcmp(layout.parts[0].name, "rootfs") &&
+      layout.parts[0].offset == offset &&
+      layout.parts[0].size == size &&
+      !smem_getpart((char *)"rootfs", &start_blocks, &size_blocks) &&
+      size_blocks && start_blocks < block_count &&
+      size_blocks <= block_count - start_blocks &&
+      (u64)start_blocks * mtd->erasesize == offset &&
+      (u64)size_blocks * mtd->erasesize == size &&
+      smem_getpart((char *)"rootfs_1", &start_blocks, &size_blocks) != 0 &&
+      smem_getpart((char *)"pdt_data", &start_blocks, &size_blocks) != 0 &&
+      smem_getpart((char *)"pdt_data_1", &start_blocks, &size_blocks) != 0 &&
+      smem_getpart((char *)"exp", &start_blocks, &size_blocks) != 0 &&
+      smem_getpart((char *)"plugin", &start_blocks, &size_blocks) != 0 &&
+      !rt3_layout_read(&verified_layout) &&
+      verified_layout.fingerprint == layout.fingerprint)
+   xl_rootfs_valid = 1;
+ }
+#endif
+ ret=nx30_d_qpic_window_core_open_ex(&checked,mtd,1,xl_rootfs_valid,
+                                     ecc_bits,offset,size);
  if (ret) return -EROFS;
  /* Validate identity/range before touching A0. Keep array aperture closed. */
  ret=nx30_d_protect_begin(&nx30_d_nand_window.protection,&io,FLASH_SPI_NAND_BLK_PROCT_ENABLE);

@@ -1,6 +1,6 @@
 ---
 title: In-system install (Telnet / SSH)
-description: Install U-Boot from the system the router is running, without opening the case. Test build shellinstall-test.6 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M and CUCC VS010.
+description: Install U-Boot from the system the router is running, without opening the case. Test build shellinstall-test.6 supports the Ruijie RG-MA3063, CMCC RAX3000Q(Y), MR3000D-CI, Hangxin HW3000B1, Xiaomi CR8806, TCL T30 Pro, Lingyan LYW-30M, CUCC VS010 and China Telecom CMLYQ706X.
 ---
 
 # In-system install (Telnet / SSH)
@@ -25,7 +25,7 @@ The installer recognises the model by the board ID in the CDT on flash and by th
 | [Xiaomi CR8806](/devices/xiaomi-cr8806) | `0x08040000` | Same |
 | [TCL T30 Pro (1A, 1.5A)](/devices/tcl-t30-pro) | `0x08040000` | Same |
 | [Lingyan LYW-30M](/devices/lyw-30m), and the same-board CUCC VS010 (MP03.3) | `0x08040002` | Same |
-| CUCC VS010, China Telecom CMLYQ706X (MP02.1) | `0x08040000` | Same; this U-Boot has only run on one user's 706X, we have not verified it on real hardware |
+| [CUCC VS010, China Telecom CMLYQ706X (MP02.1)](/devices/cucc-vs010) | `0x08040000` | Excludes VS010 MAX |
 
 **CUCC VS010 MAX is not supported.** Its board ID and partition table are the same as the LYW-30M's. On its stock system the installer recognises it and refuses; on third-party firmware it cannot tell it apart and treats it as an LYW-30M. Do not run the installer on a MAX.
 

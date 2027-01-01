@@ -35,6 +35,9 @@ int main(int argc,char**argv){
  memcpy(raw,oem,52);put32(raw+28,52);put32(raw+32,0);put16(raw+40,52);put16(raw+42,32);put16(raw+44,1);put16(raw+46,0);put16(raw+48,0);put16(raw+50,0);
  put32(raw+52,1);put32(raw+56,0x80);put32(raw+60,0x4a920000);put32(raw+64,0x4a920000);put32(raw+68,load_size);put32(raw+72,load_size);put32(raw+76,7);put32(raw+80,0x20);
  memcpy(raw+0x80,oem+0x3000,load_size);
+ /* A raw ELF must also carry the empty GNU_STACK header. */
+ CHECK(rt3_md_prepare_elf(raw,raw_size,out,RT3_MD_APPSBL_SIZE,&out_size)!=0);
+ put16(raw+44,2);memcpy(raw+52+32,oem+52+3*32,32);
  CHECK(rt3_md_prepare_elf(raw,raw_size,out,RT3_MD_APPSBL_SIZE,&out_size)==0);
  CHECK(rt3_md_uboot_image_name(raw,raw_size)==NULL);
  CHECK(rt3_md_validate_image(RT3_MD_UBOOT,out,out_size)==0);

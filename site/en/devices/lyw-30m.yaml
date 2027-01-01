@@ -1,7 +1,7 @@
 vendor: LYW (China Unicom)
 family: China Unicom / LYW LYW-30M
-summary: Stock hardware of the China Unicom VS010 family, flashed on a real unit and passed cold boot; LEDs and buttons were not tested item by item.
-brief: VS010 and other same-hardware models were not verified unit by unit
+summary: Stock AP-MP03.3 (machid `0x8040002`) hardware, flashed on a real unit and passed cold boot; LEDs and buttons were not tested item by item. Not for MP02.1 VS010 / CMLYQ706X units, and do not flash directly onto a China Unicom VS010 MAX.
+brief: MP03.3 (0x8040002); same-hardware MP03.3 VS010 not verified unit by unit; not for MP02.1 VS010 / CMLYQ706X or VS010 MAX
 hardware:
 - label: Flash
   value: NAND (DS35M1GA, ECC 4 bits, detected automatically by U-Boot)
@@ -22,16 +22,16 @@ not_tested:
 - Item-by-item check of LED colours and blink patterns
 - "In-system install: only tested in a qemu simulation built from this model's partition backup; no user has installed it on real hardware yet"
 warnings:
-- '**The China Telecom / Aifeixun CMLYQ706X is not supported by this build.** A user''s CMLYQ706X reported machid `0x8040000`, not the LYW-30M''s `0x8040002`; after flashing it no longer boots and needs a flash programmer to recover ([#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)). Online claims that it is the same hardware as the LYW-30M are not reliable.'
+- '**The China Telecom / Aifeixun CMLYQ706X and MP02.1 batches of China Unicom VS010 are not supported by this build.** See the separate page [CUCC / China Telecom VS010 / CMLYQ706X (MP02.1)](/devices/cucc-vs010). A user''s CMLYQ706X reported machid `0x8040000`, not the LYW-30M (MP03.3) `0x8040002`, and its serial, button, LED and switch-reset pins are all different; flashing this build prevents normal booting ([#2](https://github.com/FlyFish-go/IPQ50XX-Uboot/issues/2)). Online claims that it is the same hardware as the LYW-30M are not reliable.'
 - 'Before flashing, check the board ID on TTL: it must be `0x8040002`. If it is anything else, do not flash, even if the model name and the case match.'
-- 'Same hardware but not verified unit by unit: China Unicom VS010 and VS010 MAX. These models use the same hardware as the LYW-30M, **not verified on a real unit**.'
-- Some VS010 MAX batches may use an RTL8366 / RTL8367 series switch instead of the QCA8337. In that case the network port will not work with this U-Boot. Always run a RAM trial before flashing and check that the network port and rescue page work.
+- 'Same hardware but not verified unit by unit: this applies only to China Unicom VS010 units that are also AP-MP03.3 (`0x8040002`) with a QCA8337 switch, **not verified on a real unit**.'
+- '**China Unicom VS010 MAX is not supported by the in-system installer and must not be flashed directly from this page.** Although its board ID (`0x8040002`) and partition table match the LYW-30M, some batches use an RTL8366 / RTL8367 series switch instead of QCA8337, leaving network ports dead under this U-Boot. On third-party firmware the in-system installer cannot distinguish MAX from LYW-30M; do not run the in-system installer on a MAX, and never write flash without a RAM trial.'
 - A China Unicom VS010 whose CDT was changed by a third-party tool (such as uBootKit) may not have board ID `0x8040002` and is not supported by this build.
 slots:
   note: Stock uses BOOTCONFIG to select the boot slot. On the test unit the second boot chain is empty and U-Boot refuses to point the flag at an empty copy, so in practice only the first chain runs.
 shell:
   open: true
-  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware)."
+  access: "Works once you can log in as root over SSH or Telnet (stock system or third-party firmware). For MP03.3 (`0x8040002`) LYW-30M / VS010 only; **do not run on a China Unicom VS010 MAX**."
 ttl:
   port: Stock LAN port (either the GE port or a switch port)
 rescue:
@@ -42,4 +42,4 @@ recovery:
 links:
 - text: IPQ50XX-Uboot repository
   url: https://github.com/FlyFish-go/IPQ50XX-Uboot
-aliases: [LYW-30M, China Unicom VS010, China Unicom VS010 MAX]
+aliases: [LYW-30M, China Unicom VS010 (MP03.3)]

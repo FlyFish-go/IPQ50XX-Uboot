@@ -12,6 +12,7 @@ def c_function(signature):
    if depth==0:return src[start:end+1]
  raise AssertionError("unterminated "+signature)
 functions="\n".join(c_function(x) for x in [
+ "static int failsafe_env_name_identity(","static int failsafe_env_name_mac_or_identity(","static int failsafe_env_set_value_allowed(","static int failsafe_env_has_rescue_temp_mac(","static int failsafe_env_identity_capture(","static void failsafe_env_identity_free(","static int failsafe_env_restore_one(","static int failsafe_env_identity_restore(","static int failsafe_env_identity_import_check(",
  "static int rt3_env_name_valid(","static int rt3_env_name_protected(","static int rt3_env_value_valid(",
  "static int rt3_env_protected_capture(","static void rt3_env_protected_free(","static int rt3_env_protected_equal(",
  "static int rt3_env_protected_restore(","static bool failsafe_env_ram_ready(","static env_t *rt3_env_snapshot(","static int rt3_env_rollback_ram(",
@@ -28,6 +29,7 @@ c=r'''#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include <h3c_ethaddr.h>
 typedef uint32_t u32;
 typedef int bool;
 #define true 1
@@ -80,6 +82,13 @@ static uint32_t crc32(uint32_t seed,const unsigned char*p,size_t n){uint32_t c=~
 static int env_export(env_t*e){size_t pos=0;unsigned i;memset(e,0,CONFIG_ENV_SIZE);for(i=0;i<current_n;i++){size_t a=strlen(current[i].key),b=strlen(current[i].value);if(pos+a+b+2>sizeof(e->data))return-1;memcpy(e->data+pos,current[i].key,a);pos+=a;e->data[pos++]='=';memcpy(e->data+pos,current[i].value,b);pos+=b;e->data[pos++]=0;}e->data[pos++]=0;e->crc=crc32(0,e->data,ENV_SIZE);return 0;}
 static int env_import(const char*raw,int flags){const env_t*e=(const env_t*)raw;size_t pos=0;unsigned char*d=(unsigned char*)e->data;(void)flags;if(crc32(0,e->data,ENV_SIZE)!=e->crc)return 0;current_n=0;while(pos<ENV_SIZE&&d[pos]){size_t elen=strlen((char*)d+pos),k,v;char*eq=(char*)memchr(d+pos,'=',elen);if(!eq)return 0;k=(size_t)(eq-((char*)d+pos));v=elen-k-1;if(k>=128||v>=1024||current_n>=32)return 0;memcpy(current[current_n].key,d+pos,k);current[current_n].key[k]=0;memcpy(current[current_n].value,eq+1,v);current[current_n].value[v]=0;current_n++;pos+=elen+1;}return 1;}
 static void *memalign(size_t a,size_t n){void*p=NULL;(void)a;extern int posix_memalign(void**,size_t,size_t);if(posix_memalign(&p,64,n))return NULL;return p;}
+#define FAILSAFE_ENV_MAC_COUNT 6
+#define FAILSAFE_ENV_PERSIST_ID_COUNT 9
+#define FAILSAFE_ENV_PLATFORM_ID_COUNT 5
+static const char * const failsafe_env_mac_names[FAILSAFE_ENV_MAC_COUNT]={"ethaddr","eth1addr","eth2addr","eth3addr","eth4addr","eth5addr"};
+static const char * const failsafe_env_persist_id_names[FAILSAFE_ENV_PERSIST_ID_COUNT]={"serial#","sn","SN","board_id","hw_ver","device_id","product_id","model","productname"};
+static const char * const failsafe_env_platform_id_names[FAILSAFE_ENV_PLATFORM_ID_COUNT]={"machid","flash_type","soc_hw_version","soc_version_major","soc_version_minor"};
+struct failsafe_env_identity_snapshot { char *mac[FAILSAFE_ENV_MAC_COUNT]; char *persist_id[FAILSAFE_ENV_PERSIST_ID_COUNT]; char *platform_id[FAILSAFE_ENV_PLATFORM_ID_COUNT]; };
 typedef int (*rt3_env_mutator_fn)(void*);
 #define RT3_ENV_PROTECTED_COUNT 6
 struct rt3_env_protected_snapshot { char *value[RT3_ENV_PROTECTED_COUNT]; };
@@ -105,7 +114,7 @@ int main(void){env_t restore;seed();
  saveenv_fail=1;T(failsafe_env_set_persistent("version","failed")<0);T(!strcmp(getenv("version"),"new"));saveenv_fail=0;
  T(rt3_env_transaction(rt3_env_mutate_unset,"version",0)==0);T(getenv("version")==NULL);
  T(rt3_env_transaction(rt3_env_mutate_reset_single,"version",0)==0);T(!strcmp(getenv("version"),"default"));
- T(rt3_env_transaction(rt3_env_mutate_reset_all,NULL,1)==0);T(!strcmp(getenv("version"),"default"));T(!strcmp(getenv("bootcmd"),"current-boot"));T(!strcmp(getenv("bootargs"),"current-args"));T(!strcmp(getenv("bootdelay"),"5"));T(!strcmp(getenv("ethact"),"eth1"));T(!strcmp(getenv("mtdparts"),"current-parts"));T(!strcmp(getenv("mtdids"),"nand0=nand0"));
+ T(!setenv("productname","NX54")); T(rt3_env_transaction(rt3_env_mutate_reset_all,NULL,1)==0); T(getenv("productname") && !strcmp(getenv("productname"),"NX54"));T(!strcmp(getenv("version"),"default"));T(!strcmp(getenv("bootcmd"),"current-boot"));T(!strcmp(getenv("bootargs"),"current-args"));T(!strcmp(getenv("bootdelay"),"5"));T(!strcmp(getenv("ethact"),"eth1"));T(!strcmp(getenv("mtdparts"),"current-parts"));T(!strcmp(getenv("mtdids"),"nand0=nand0"));
  setenv("version","before-reset-failure");saveenv_fail=1;T(rt3_env_transaction(rt3_env_mutate_reset_all,NULL,1)<0);T(!strcmp(getenv("version"),"before-reset-failure"));T(!strcmp(getenv("bootcmd"),"current-boot"));saveenv_fail=0;
  memset(&restore,0,sizeof(restore));strcpy((char*)restore.data,"bootcmd=evil\0version=restored\0\0");restore.crc=crc32(0,restore.data,ENV_SIZE);
  T(rt3_env_transaction(rt3_env_mutate_import,&restore,0)==-EPERM);T(!strcmp(getenv("bootcmd"),"current-boot"));T(!strcmp(getenv("version"),"before-reset-failure"));
@@ -133,6 +142,6 @@ int main(void){env_t restore;seed();
 '''
 with tempfile.TemporaryDirectory(prefix="rt3-env-transaction-") as td:
  f=pathlib.Path(td)/"test.c";exe=pathlib.Path(td)/"test";f.write_text(c)
- subprocess.run(["gcc","-std=gnu99","-Wall","-Wextra","-Werror","-Wno-unused-function","-Wno-sign-compare",str(f),"-o",str(exe)],check=True)
+ subprocess.run(["gcc","-std=gnu99","-Wall","-Wextra","-Werror","-Wno-unused-function","-Wno-sign-compare","-idirafter",str(ROOT/"include"),str(f),"-o",str(exe)],check=True)
  subprocess.run([str(exe)],check=True)
 print("ENV_TRANSACTION_SOURCE_PASS")

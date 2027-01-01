@@ -10,11 +10,11 @@
 
 #ifdef CONFIG_H3C_LAYOUT_NX54
 /* NX54: two 45.25 MiB rootfs slots, then pdt_data, pdt_data_1 and exp.
- * There is no plugin partition and no single-rootfs layout. */
+ * The merged rootfs stops before pdt_data. No plugin or XL. */
 #define H3C_LAYOUT_DUAL_SIZE 0x02d40000ULL
-#define H3C_LAYOUT_SINGLE_SIZE 0ULL
+#define H3C_LAYOUT_SINGLE_SIZE 0x05a80000ULL
 #define H3C_LAYOUT_SINGLE_XL_SIZE 0ULL
-#define H3C_LAYOUT_SINGLE_SIZE_OK(s) 0
+#define H3C_LAYOUT_SINGLE_SIZE_OK(s) ((s) == H3C_LAYOUT_SINGLE_SIZE)
 #define H3C_LAYOUT_SUFFIX_COUNT 3U
 #define H3C_LAYOUT_SUFFIX_PARTS \
 	{ "pdt_data",   0x06380000ULL, 0x00900000ULL }, \

@@ -85,14 +85,21 @@ static int release_blink_command(int blinks, char *cmd, size_t size)
 #endif
 }
 
-static int recovery_lan(void)
+/* Overridden by failsafe/failsafe.c when linked into U-Boot. */
+__attribute__((weak)) void failsafe_set_wan_fallback(int allow)
+{
+ (void)allow;
+}
+
+static int recovery_lan(int allow_wan_fallback)
 {
  return setenv("ethprime", "eth1") || setenv("ethact", "eth1") ||
-  setenv("ethrotate", "no") || setenv("ipaddr", "192.168.10.1") ||
+  setenv("ethrotate", allow_wan_fallback ? "yes" : "no") ||
+  setenv("ipaddr", "192.168.10.1") ||
   setenv("netmask", "255.255.255.0") || setenv("serverip", "192.168.10.2");
 }
 
-void h3c_boot_recovery(void)
+static void h3c_boot_recovery_mode(int allow_wan_fallback)
 {
  /* One synchronous owner: nested entry cannot start another HTTP service.
   * No ENV marker can claim that a failed load was handled. */
@@ -101,11 +108,36 @@ void h3c_boot_recovery(void)
  if (recovery_active)
   return;
  recovery_active = 1;
- if (recovery_lan())
+ if (recovery_lan(allow_wan_fallback)) {
+  failsafe_set_wan_fallback(0);
   puts("H3C: recovery LAN setup failed; remaining at CLI\n");
- else
+ } else {
+  failsafe_set_wan_fallback(allow_wan_fallback ? 1 : 0);
   run_command("httpd", 0);
+  failsafe_set_wan_fallback(0);
+  if (allow_wan_fallback) {
+   setenv("ethact", "eth1");
+   setenv("ethrotate", "no");
+  }
+ }
  recovery_active = 0;
+}
+
+void h3c_boot_recovery(void)
+{
+ h3c_boot_recovery_mode(0);
+}
+
+static enum h3c_boot_board release_board(void);
+
+void h3c_boot_button_recovery(void)
+{
+ struct h3c_boot_inputs in = { 1, 0, 1, H3C_RESET_HELD };
+#ifdef CONFIG_H3C_RAM_RESCUE
+ in.forced_web = 1;
+#endif
+ requested_blinks = 0;
+ h3c_boot_recovery_mode(h3c_boot_allow_wan_fallback(release_board(), &in));
 }
 
 static enum h3c_boot_board release_board(void)
@@ -284,6 +316,6 @@ void h3c_release_autoboot(void)
   release_dispatch_active = 0;
   release_dispatch_recovered = 0;
  } else {
-  h3c_boot_recovery();
+  h3c_boot_recovery_mode(h3c_boot_allow_wan_fallback(release_board(), &in));
  }
 }

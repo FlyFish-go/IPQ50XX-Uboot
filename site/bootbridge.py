@@ -1,4 +1,5 @@
 """Small guide-site hook; all tool-specific generation lives in bootbridge2."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,17 @@ import tempfile
 
 SITE = Path(__file__).resolve().parent
 WEB = SITE.parent / 'tools' / 'bootbridge2' / 'web'
+
+
+def release_dir():
+    return Path(os.environ.get('BB_PUBLIC_RELEASE', WEB / 'release' / 'BB2-R9'))
+
+
+def release_meta():
+    meta = json.loads((release_dir() / 'release.json').read_text(encoding='utf-8'))
+    if meta['rule_set'] in ('BB2-R5', 'BB2-R6', 'BB2-R7', 'BB2-R8'):
+        meta.setdefault('nx54_uboot', meta['nx30_uboot'])
+    return meta
 
 
 def build_bootbridge(out, layout, fix_links, lang='zh'):
@@ -21,10 +33,8 @@ def build_bootbridge(out, layout, fix_links, lang='zh'):
         frame = Path(tmp) / 'frame.html'
         frame.write_text(fix_links(page, shell), encoding='utf-8')
         subprocess.run([sys.executable, str(WEB / 'build_site.py'),
-                        '--release-dir', os.environ.get('BB_PUBLIC_RELEASE', str(WEB / 'release' / 'BB2-R9')),
+                        '--release-dir', str(release_dir()),
                         '--config', str(SITE / 'data' / 'bootbridge.json'),
                         '--repo-url', 'https://github.com/FlyFish-go/IPQ50XX-Uboot',
-                        '--build-label', 'NX30 family v0.2.0 · NX54 v0.3.1-nx54.1' if lang == 'en'
-                        else 'NX30 家族 v0.2.0 · NX54 v0.3.1-nx54.1',
                         '--guide-frame', str(frame),
                         '--out', str(out)] + (['--nx54', os.environ['BB_NX54_MODE']] if os.environ.get('BB_NX54_MODE') else []), check=True)

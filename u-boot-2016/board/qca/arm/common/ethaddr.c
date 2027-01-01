@@ -11,10 +11,10 @@
  * GNU General Public License for more details.
  */
 
-#ifdef CONFIG_TARGET_IPQ5018_H3C_HW_C
-#define RT3_MAC_BOARD_LABEL "H3C HW-C"
-#else
-#define RT3_MAC_BOARD_LABEL "RT3000-B"
+#include <h3c_ethaddr.h>
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+#include <h3c_board_profile.h>
+#define RT3_MAC_BOARD_LABEL H3C_BOARD_LABEL
 #endif
 
 #include <common.h>
@@ -46,7 +46,7 @@ extern  struct sdhci_host mmc_host;
 #endif
 #endif
 
-#ifdef CONFIG_ETHADDR_ASCII
+#if defined(CONFIG_ETHADDR_ASCII) && !defined(CONFIG_H3C_IPQ5018_COMMON) && !defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
 #include <linux/ctype.h>
 
 /*
@@ -98,108 +98,52 @@ static int ethaddr_from_ascii_part(uchar *enetaddr, uint no_of_macs)
  */
 int get_eth_mac_address(uchar *enetaddr, uint no_of_macs)
 {
-#ifdef CONFIG_TARGET_IPQ5018_H3C_RT3000_B
-	static const uchar generic_ethaddr[] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
-	static const uchar generic_eth1addr[] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x56 };
-	uchar base_mac[6];
-	uint i;
-	int j;
-
-	if (no_of_macs > 2)
-		return -EINVAL;
-
-	/* RT3000-B factory MAC lives in its own APPSBLENV, not ART. */
-	if (!eth_getenv_enetaddr("ethaddr", base_mac)) {
-		printf("%s: valid factory ethaddr is required\n", RT3_MAC_BOARD_LABEL);
-		return -EINVAL;
-	}
-	for (i = 0; i < no_of_macs; i++) {
-		uchar *mac = enetaddr + i * 6;
-		if (eth_getenv_enetaddr_by_index("eth", i, mac) &&
-		    !(i > 0 &&
-		      (!memcmp(mac, generic_ethaddr, sizeof(generic_ethaddr)) ||
-		       !memcmp(mac, generic_eth1addr, sizeof(generic_eth1addr)))))
-			continue;
-		/* Derive absent or generic secondary MACs from this base in RAM. */
-		memcpy(mac, base_mac, 6);
-		for (j = 5; j >= 0; j--) {
-			if (++mac[j])
-				break;
-		}
-		if (!is_valid_ethaddr(mac))
-			return -EINVAL;
-		/* The generic Ethernet layer otherwise reimports the OEM placeholder. */
-		if (i > 0 && eth_setenv_enetaddr("eth1addr", mac))
-			return -EINVAL;
-	}
-	return 0;
-#elif defined(CONFIG_TARGET_IPQ5018_H3C_HW_D)
-	static const uchar temporary_ethaddr[6] = { 0x02, 0x4e, 0x58, 0x30, 0x00, 0x01 };
-	static const uchar temporary_eth1addr[6] = { 0x02, 0x4e, 0x58, 0x30, 0x00, 0x02 };
-	static const uchar generic_ethaddr[6] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
-	static const uchar generic_eth1addr[6] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x56 };
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
 	uchar base_mac[6], mac[6];
 	uint i;
+	int using_temp_base = 0;
 
-	if (no_of_macs > 2)
+	if (!enetaddr || no_of_macs > 2)
 		return -EINVAL;
+	if (!no_of_macs)
+		return 0;
+
+	/*
+	 * H3C factory MAC lives in APPSBLENV, not ART. Fall back to a RAM-only
+	 * rescue address when missing/invalid so GMAC and web recovery stay
+	 * reachable; persistence of temporary rescue MACs is blocked elsewhere.
+	 */
 	if (!eth_getenv_enetaddr("ethaddr", base_mac) ||
-	    !is_valid_ethaddr(base_mac) ||
-	    !memcmp(base_mac, generic_ethaddr, sizeof(base_mac)) ||
-	    !memcmp(base_mac, generic_eth1addr, sizeof(base_mac))) {
-		memcpy(base_mac, temporary_ethaddr, sizeof(base_mac));
+	    !h3c_mac_is_factory(base_mac)) {
+		h3c_mac_get_rescue_temp(0, base_mac);
 		if (eth_setenv_enetaddr("ethaddr", base_mac))
 			return -EINVAL;
-		printf("NX30 D temporary ethaddr=02:4e:58:30:00:01 (RAM only)\n");
+		using_temp_base = 1;
+		printf("%s temporary ethaddr=%s (RAM only; do not save)\n",
+		       RT3_MAC_BOARD_LABEL, H3C_RESCUE_TEMP_ETHADDR_STR);
 	}
 	memcpy(enetaddr, base_mac, sizeof(base_mac));
+
 	for (i = 1; i < no_of_macs; i++) {
-		if (eth_getenv_enetaddr("eth1addr", mac) && is_valid_ethaddr(mac) &&
-		    memcmp(mac, generic_ethaddr, sizeof(mac)) &&
-		    memcmp(mac, generic_eth1addr, sizeof(mac))) {
+		if (eth_getenv_enetaddr("eth1addr", mac) &&
+		    h3c_mac_is_factory(mac)) {
 			memcpy(enetaddr + i * 6, mac, sizeof(mac));
 			continue;
 		}
-		memcpy(mac, temporary_eth1addr, sizeof(mac));
-		if (memcmp(base_mac, temporary_ethaddr, sizeof(base_mac))) {
-			memcpy(mac, base_mac, sizeof(mac));
-			for (int j = 5; j >= 0; j--)
-				if (++mac[j])
-					break;
+		if (using_temp_base) {
+			h3c_mac_get_rescue_temp(1, mac);
+		} else {
+			h3c_mac_next(base_mac, mac);
+			if (!h3c_mac_is_factory(mac))
+				h3c_mac_get_rescue_temp(1, mac);
 		}
-		if (!is_valid_ethaddr(mac) || eth_setenv_enetaddr("eth1addr", mac))
+		/* The generic Ethernet layer otherwise reimports an OEM placeholder. */
+		if (eth_setenv_enetaddr("eth1addr", mac))
 			return -EINVAL;
 		memcpy(enetaddr + i * 6, mac, sizeof(mac));
-		if (!memcmp(mac, temporary_eth1addr, sizeof(mac)))
-			printf("NX30 D temporary eth1addr=02:4e:58:30:00:02 (RAM only)\n");
-	}
-	return 0;
-#elif defined(CONFIG_TARGET_IPQ5018_H3C_HW_A) || defined(CONFIG_TARGET_IPQ5018_H3C_HW_C)
-	static const uchar generic_ethaddr[] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
-	static const uchar generic_eth1addr[] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x56 };
-	uchar base_mac[6];
-	uint i;
-	int j;
-
-	/* HW-A factory identity is already in the loaded OEM ENV; ART is invalid. */
-	if (no_of_macs > 2 || !eth_getenv_enetaddr("ethaddr", base_mac) ||
-	    !is_valid_ethaddr(base_mac) ||
-	    !memcmp(base_mac, generic_ethaddr, sizeof(generic_ethaddr)) ||
-	    !memcmp(base_mac, generic_eth1addr, sizeof(generic_eth1addr)))
-		return -EINVAL;
-	for (i = 0; i < no_of_macs; i++) {
-		uchar *mac = enetaddr + i * 6;
-		if (eth_getenv_enetaddr_by_index("eth", i, mac) &&
-		    is_valid_ethaddr(mac) &&
-		    memcmp(mac, generic_ethaddr, sizeof(generic_ethaddr)) &&
-		    memcmp(mac, generic_eth1addr, sizeof(generic_eth1addr)))
-			continue;
-		memcpy(mac, base_mac, 6);
-		for (j = 5; i && j >= 0; j--)
-			if (++mac[j])
-				break;
-		if (!is_valid_ethaddr(mac))
-			return -EINVAL;
+		if (h3c_mac_is_rescue_temp(mac))
+			printf("%s temporary eth1addr=%s (RAM only; do not save)\n",
+			       RT3_MAC_BOARD_LABEL, H3C_RESCUE_TEMP_ETH1ADDR_STR);
 	}
 	return 0;
 #else
@@ -326,8 +270,8 @@ int get_eth_mac_address(uchar *enetaddr, uint no_of_macs)
 
 void set_ethmac_addr(void)
 {
-#if defined(CONFIG_TARGET_IPQ5018_H3C_HW_A) || defined(CONFIG_TARGET_IPQ5018_H3C_HW_C) || defined(CONFIG_TARGET_IPQ5018_H3C_HW_D)
-	/* Keep the OEM RAM ethaddr unchanged; GMAC reads it directly. */
+#if defined(CONFIG_H3C_IPQ5018_COMMON) || defined(CONFIG_FAILSAFE_MAC_ENV_ONLY)
+	/* Keep the ENV-managed ethaddr unchanged; GMAC reads it directly. */
 	return;
 #else
 	int i, ret;
@@ -339,7 +283,7 @@ void set_ethmac_addr(void)
 	ret = get_eth_mac_address(enetaddr, CONFIG_IPQ_NO_MACS);
 	for (i = 0; (ret >= 0) && (i < CONFIG_IPQ_NO_MACS); i++) {
 		mac_addr = &enetaddr[i * 6];
-		if (!is_valid_ethaddr(mac_addr)) {
+		if (!is_valid_ethaddr(mac_addr) || !h3c_mac_is_factory(mac_addr)) {
 			printf("eth%d MAC Address from ART is not valid\n", i);
 		} else {
 			/*

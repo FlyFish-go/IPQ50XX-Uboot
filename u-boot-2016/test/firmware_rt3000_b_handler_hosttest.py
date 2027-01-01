@@ -92,8 +92,8 @@ static int get_unaligned_be32(const void *x) { const u8 *p=x; return ((unsigned)
 static u16 get_unaligned_be16(const void *x) { const u8 *p=x; return ((u16)p[0]<<8)|p[1]; }
 static u32 crc32(u32 seed, const unsigned char *p, size_t n) { size_t i; int b; u32 c=seed; for(i=0;i<n;i++){ c^=p[i]; for(b=0;b<8;b++) c=(c>>1)^(0xedb88320U & (0U-(c&1U))); } return c; }
 static void sha256_csum_wd(const unsigned char *p, unsigned int n, unsigned char *d, unsigned int chunk) { (void)chunk; SHA256(p,n,d); }
-static size_t strlcpy(char *d,const char *s,size_t n){size_t l=strlen(s);if(n){size_t c=l<n-1?l:n-1;memcpy(d,s,c);d[c]=0;}return l;}
-static size_t strlcat(char *d,const char *s,size_t n){size_t a=strlen(d),b=strlen(s);if(a<n){size_t c=b<n-a-1?b:n-a-1;memcpy(d+a,s,c);d[a+c]=0;}return a+b;}
+size_t strlcpy(char *d,const char *s,size_t n){size_t l=strlen(s);if(n){size_t c=l<n-1?l:n-1;memcpy(d,s,c);d[c]=0;}return l;}
+size_t strlcat(char *d,const char *s,size_t n){size_t a=strlen(d),b=strlen(s);if(a<n){size_t c=b<n-a-1?b:n-a-1;memcpy(d+a,s,c);d[a+c]=0;}return a+b;}
 static const char *rt3_layout_mode_name(int mode) { return mode==RT3_LAYOUT_DUAL?"dual":mode==RT3_LAYOUT_SINGLE?"single":NULL; }
 static int rt3_layout_read(struct rt3_layout *out){host_layout_reads++;*out=host_layout;return host_layout.mode==RT3_LAYOUT_UNSUPPORTED?-EINVAL:0;}
 static void rt3_layout_invalidate_cache(void){host_layout_invalidates++;}

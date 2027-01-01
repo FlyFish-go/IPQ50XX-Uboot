@@ -592,6 +592,10 @@ elif op in ('cdt1_flip', 'cdt1_copy'):
     if op == 'cdt1_flip': n[sub(c1)] ^= 1
 elif op == 'cdt1_erase':
     n[c1:c1 + z] = b'\xff' * z
+elif op == 'cdt_mp033':
+    for o in (c0, c1):
+        s0 = sub(o)
+        if s0 is not None: n[s0 - 3:s0 + 1] = (0x08040002).to_bytes(4, 'big')
 else:
     t = parts['0:MIBIB'][0] + 0x800; cnt = n[t + 12] | n[t + 13] << 8
     assert cnt >= 16
@@ -685,7 +689,30 @@ ok "8d/8e: refusals erased nothing"
 # 8f. Deny marker: a sibling we do not cover, on its own stock firmware.
 if [ -n "${DENY_INFO:-}" ]; then
 	reset; mkdir -p "$SIM/fs/etc"; cp "$DENY_INFO" "$SIM/fs/etc/device_info"
-	expect_fail 机型 不认识
+	expect_fail 机型 "VS010 MAX"
+	set_compat hangxin,hw3000b1 qcom,ipq5018
+	expect_fail 机型 "VS010 MAX"
+	serve_sim
+	for pick in "$OWN" tcl-t30-pro hw3000b1 lyw-30m; do
+		post "force/$pick?confirm=$pick"
+		[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && [ "$(jget 'd["forced"]')" = False ] &&
+			jget 'd["result"]["message"]' | grep -q "VS010 MAX" && [ ! -e "$SIM/write.log" ] &&
+			ok "8f: manual selection ($pick) globally denied" || { cat "$W/state.json"; die "8f: forced sibling ($pick)"; }
+	done
+	post install; [ "$(jget 'd["result"]["code"]')" != ok ] && [ ! -e "$SIM/write.log" ] &&
+		ok "8f: install stays refused on denied sibling" || die "8f: install on denied sibling"
+	serve_stop
+	# Also with MP03.3 CDT (0x08040002, matching real VS010 MAX, hw3000b1, lyw-30m).
+	reset; mkdir -p "$SIM/fs/etc"; cp "$DENY_INFO" "$SIM/fs/etc/device_info"; nedit cdt_mp033
+	expect_fail 机型 "VS010 MAX"
+	serve_sim
+	for pick in hw3000b1 lyw-30m; do
+		post "force/$pick?confirm=$pick"
+		[ "$(jget 'd["result"]["code"]')" = refused ] && [ "$(jget 'd["ready"]')" = False ] && [ "$(jget 'd["forced"]')" = False ] &&
+			jget 'd["result"]["message"]' | grep -q "VS010 MAX" && [ ! -e "$SIM/write.log" ] &&
+			ok "8f: MP03.3 CDT + deny marker refuses manual pick ($pick)" || { cat "$W/state.json"; die "8f: MP03.3 forced ($pick)"; }
+	done
+	serve_stop
 	# Third-party firmware names nothing: such a unit is NOT told apart from this board.
 	reset; rm -f "$SIM/fs/etc/device_info"
 	ready_via 闪存分区表 && ok "8f: documented limitation: same unit on third-party firmware is recognised" || die "8f limitation"

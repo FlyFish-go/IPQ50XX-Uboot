@@ -59,11 +59,18 @@ static const struct mibib_preset_part nx54_dual[] = {
 	{ "pdt_data_1", 868,  72, 0x1fc0, 0x400 },
 	{ "exp",        940,   8,  0x200, 0x200 },
 };
+static const struct mibib_preset_part nx54_big[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",      72, 724, 0x16900, 0x100 },
+	{ "pdt_data",   796,  72, 0x1fc0, 0x400 },
+	{ "pdt_data_1", 868,  72, 0x1fc0, 0x400 },
+	{ "exp",        940,   8,  0x200, 0x200 },
+};
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MR3000D || \
 	CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_HW3000B1
-/* The two factory dumps are byte-identical. Only MR3000D-CI enables XL. */
+/* The two factory dumps are byte-identical (no trailing OEM partitions). */
 static const struct mibib_preset_part cmcc_58_dual[] = {
 	BOOT_PARTITIONS,
 	ROOT_58_DUAL,
@@ -71,6 +78,7 @@ static const struct mibib_preset_part cmcc_58_dual[] = {
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MR3000D || \
+	CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_HW3000B1 || \
 	CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_NX30
 static const struct mibib_preset_part xl[] = {
 	BOOT_PARTITIONS,
@@ -79,36 +87,97 @@ static const struct mibib_preset_part xl[] = {
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MA3063
+#define MA3063_TAIL \
+	{ "ttyMTD",      872,   9,  0x400, 0x080 }, \
+	{ "productinfo", 881,   4,  0x100, 0x100 }, \
+	{ "data",        885, 130, 0x4000, 0x100 }
 static const struct mibib_preset_part ma3063_dual[] = {
 	BOOT_PARTITIONS,
 	{ "rootfs",       72, 400, 0xc700, 0x100 },
 	{ "rootfs_1",    472, 400, 0xc700, 0x100 },
-	{ "ttyMTD",      872,   9,  0x400, 0x080 },
-	{ "productinfo", 881,   4,  0x100, 0x100 },
-	{ "data",        885, 130, 0x4000, 0x100 },
+	MA3063_TAIL,
+};
+
+static const struct mibib_preset_part ma3063_big[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",       72, 800, 0x18f00, 0x100 },
+	MA3063_TAIL,
 };
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_CR8806
+#define CR8806_HEAD \
+	{ "bdata",     72,   4,  0x100, 0x100 }, \
+	{ "crash",     76,   4,  0x100, 0x100 }, \
+	{ "crash_log", 80,   4,  0x100, 0x100 }
+#define CR8806_TAIL \
+	{ "overlay",  660, 248, 0x7b00, 0x100 }, \
+	{ "data",     908, 108, 0x3500, 0x100 }
 static const struct mibib_preset_part cr8806_dual[] = {
 	BOOT_PARTITIONS,
-	{ "bdata",     72,   4,  0x100, 0x100 },
-	{ "crash",     76,   4,  0x100, 0x100 },
-	{ "crash_log", 80,   4,  0x100, 0x100 },
+	CR8806_HEAD,
 	{ "rootfs",    84, 288, 0x8f00, 0x100 },
 	{ "rootfs_1", 372, 288, 0x8f00, 0x100 },
-	{ "overlay",  660, 248, 0x7b00, 0x100 },
-	{ "data",     908, 108, 0x3500, 0x100 },
+	CR8806_TAIL,
+};
+
+static const struct mibib_preset_part cr8806_big[] = {
+	BOOT_PARTITIONS,
+	CR8806_HEAD,
+	{ "rootfs",    84, 576, 0x11f00, 0x100 },
+	CR8806_TAIL,
 };
 #endif
 
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_RAX3000Q
+#define RAX3000Q_TAIL \
+	{ "TZPARAM",  840,  82, 0x2800, 0x100 }, \
+	{ "TZBAK",    922,  82, 0x2800, 0x100 }
 static const struct mibib_preset_part rax3000q_dual[] = {
 	BOOT_PARTITIONS,
 	{ "rootfs",    72, 384, 0xbf00, 0x100 },
 	{ "rootfs_1", 456, 384, 0xbf00, 0x100 },
-	{ "TZPARAM",  840,  82, 0x2800, 0x100 },
-	{ "TZBAK",    922,  82, 0x2800, 0x100 },
+	RAX3000Q_TAIL,
+};
+
+static const struct mibib_preset_part rax3000q_big[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",    72, 768, 0x17f00, 0x100 },
+	RAX3000Q_TAIL,
+};
+#endif
+
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_LYW_30M
+#define LYW_30M_TAIL \
+	{ "plugins",  716, 286, 0x8e00, 0x100 }
+static const struct mibib_preset_part lyw_30m_dual[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",    72, 322, 0xa000, 0x100 },
+	{ "rootfs_1", 394, 322, 0xa000, 0x100 },
+	LYW_30M_TAIL,
+};
+
+static const struct mibib_preset_part lyw_30m_big[] = {
+	BOOT_PARTITIONS,
+	{ "rootfs",    72, 644, 0x14100, 0x100 },
+	LYW_30M_TAIL,
+};
+#endif
+
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_TCL_T30_PRO
+#define TCL_T30_PRO_HEAD \
+	{ "factory",   72,   4,  0x100, 0x100 }
+static const struct mibib_preset_part tcl_t30_pro_dual[] = {
+	BOOT_PARTITIONS,
+	TCL_T30_PRO_HEAD,
+	{ "rootfs",    76, 462, 0xe600, 0x100 },
+	{ "rootfs_1", 538, 462, 0xe600, 0x100 },
+};
+
+static const struct mibib_preset_part tcl_t30_pro_big[] = {
+	BOOT_PARTITIONS,
+	TCL_T30_PRO_HEAD,
+	{ "rootfs",    76, 924, 0x1cd00, 0x100 },
 };
 #endif
 
@@ -171,6 +240,8 @@ const struct mibib_preset_part *mibib_preset_parts(unsigned int profile,
 	case MIBIB_PROFILE_NX54:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(nx54_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(nx54_big);
 		break;
 #endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MR3000D
@@ -185,24 +256,48 @@ const struct mibib_preset_part *mibib_preset_parts(unsigned int profile,
 	case MIBIB_PROFILE_HW3000B1:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(cmcc_58_dual);
+		if (preset == MIBIB_PRESET_XL)
+			RETURN_PARTS(xl);
 		break;
 #endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_MA3063
 	case MIBIB_PROFILE_MA3063:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(ma3063_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(ma3063_big);
 		break;
 #endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_CR8806
 	case MIBIB_PROFILE_CR8806:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(cr8806_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(cr8806_big);
 		break;
 #endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_RAX3000Q
 	case MIBIB_PROFILE_RAX3000Q:
 		if (preset == MIBIB_PRESET_DUAL)
 			RETURN_PARTS(rax3000q_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(rax3000q_big);
+		break;
+#endif
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_LYW_30M
+	case MIBIB_PROFILE_LYW_30M:
+		if (preset == MIBIB_PRESET_DUAL)
+			RETURN_PARTS(lyw_30m_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(lyw_30m_big);
+		break;
+#endif
+#if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_TCL_T30_PRO
+	case MIBIB_PROFILE_TCL_T30_PRO:
+		if (preset == MIBIB_PRESET_DUAL)
+			RETURN_PARTS(tcl_t30_pro_dual);
+		if (preset == MIBIB_PRESET_BIG)
+			RETURN_PARTS(tcl_t30_pro_big);
 		break;
 #endif
 #if defined(RT3_MIBIB_HOST_TEST) || CONFIG_FAILSAFE_MIBIB_PROFILE == MIBIB_PROFILE_ZN_M2
@@ -246,4 +341,24 @@ int mibib_preset_first_copy(unsigned int valid, const rt3_mibib_u32 ages[2])
 	case 3: return ages[0] > ages[1] ? 1 : 0;
 	default: return -1;
 	}
+}
+
+int mibib_live_matches_profile(unsigned int profile, const rt3_mibib_u8 *live,
+			       rt3_mibib_u32 nand_blocks)
+{
+	static const enum mibib_preset known[] = {
+		MIBIB_PRESET_DUAL, MIBIB_PRESET_BIG, MIBIB_PRESET_XL,
+	};
+	unsigned int i, count;
+
+	if (!profile)
+		return 0;
+	for (i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
+		const struct mibib_preset_part *parts =
+			mibib_preset_parts(profile, known[i], &count);
+
+		if (parts && !mibib_live_matches_parts(parts, count, live, nand_blocks))
+			return 0;
+	}
+	return -1;
 }

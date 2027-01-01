@@ -34,11 +34,25 @@ u16 gephy_phy_reg_write(u32 dev_id, u32 phy_id, u32 reg_id, u16 value)
 	return ipq5018_mdio_write(phy_id, reg_id, value);
 }
 
+static int gephy_phy_reg_read_checked(u32 phy_id, u32 reg_id, u16 *val)
+{
+	int ret = ipq5018_mdio_read(phy_id, reg_id, NULL);
+
+	if (ret < 0 || ret >= 0xffff)
+		return ret < 0 ? ret : -EIO;
+
+	*val = (u16)ret;
+	return 0;
+}
+
 u8 gephy_phy_get_link_status(u32 dev_id, u32 phy_id)
 {
 	u16 phy_data;
-	phy_data = gephy_phy_reg_read(dev_id,
-			phy_id, GEPHY_PHY_SPEC_STATUS);
+
+	(void)dev_id;
+	if (gephy_phy_reg_read_checked(phy_id, GEPHY_PHY_SPEC_STATUS,
+				       &phy_data) < 0)
+		return 1;
 	if (phy_data & GEPHY_STATUS_LINK_PASS)
 		return 0;
 
@@ -49,8 +63,11 @@ u32 gephy_phy_get_duplex(u32 dev_id, u32 phy_id, fal_port_duplex_t *duplex)
 {
 	u16 phy_data;
 
-	phy_data = gephy_phy_reg_read(dev_id, phy_id,
-				GEPHY_PHY_SPEC_STATUS);
+	(void)dev_id;
+	*duplex = FAL_HALF_DUPLEX;
+	if (gephy_phy_reg_read_checked(phy_id, GEPHY_PHY_SPEC_STATUS,
+				       &phy_data) < 0)
+		return -EIO;
 
 	/*
 	 * Read duplex
@@ -67,8 +84,11 @@ u32 gephy_phy_get_speed(u32 dev_id, u32 phy_id, fal_port_speed_t *speed)
 {
 	u16 phy_data;
 
-	phy_data = gephy_phy_reg_read(dev_id,
-			phy_id, GEPHY_PHY_SPEC_STATUS);
+	(void)dev_id;
+	*speed = FAL_SPEED_BUTT;
+	if (gephy_phy_reg_read_checked(phy_id, GEPHY_PHY_SPEC_STATUS,
+				       &phy_data) < 0)
+		return -EIO;
 
 	switch (phy_data & GEPHY_STATUS_SPEED_MASK) {
 	case GEPHY_STATUS_SPEED_2500MBS:
@@ -92,6 +112,7 @@ u32 gephy_phy_get_speed(u32 dev_id, u32 phy_id, fal_port_speed_t *speed)
 int ipq_gephy_phy_init(struct phy_ops **ops, u32 phy_id)
 {
 	u16 phy_data;
+	int ret;
 	struct phy_ops *gephy_ops;
 
 	gephy_ops = (struct phy_ops *)malloc(sizeof(struct phy_ops));
@@ -108,16 +129,18 @@ int ipq_gephy_phy_init(struct phy_ops **ops, u32 phy_id)
 	printf ("PHY ID2: 0x%x\n", phy_data);
 
 	/*enable vga when init napa to fix 8023az issue*/
-	phy_data = gephy_phy_reg_read(0x0, phy_id, QCA808X_8023AZ_ENABLE_VGA);
+	ret = gephy_phy_reg_read_checked(phy_id, QCA808X_8023AZ_ENABLE_VGA,
+					 &phy_data);
+	if (ret < 0)
+		return ret;
 	phy_data &= (~QCA808X_PHY_8023AZ_AFE_CTRL_MASK);
 	phy_data |= QCA808X_PHY_8023AZ_AFE_EN;
-	phy_data = gephy_phy_reg_write(0x0, phy_id, QCA808X_8023AZ_ENABLE_VGA, phy_data);
-	if (phy_data != 0)
-		return phy_data;
+	ret = ipq5018_mdio_write(phy_id, QCA808X_8023AZ_ENABLE_VGA, phy_data);
+	if (ret != 0)
+		return ret;
 
 	/*special configuration for AZ under 1G speed mode*/
-	phy_data = QCA808X_PHY_MMD3_AZ_TRAINING_VAL;
-	phy_data = gephy_phy_reg_write(0x0, phy_id, QCA808X_AZ_CONFIG_UNDER_1G_SPEED,
-					phy_data);
-	return phy_data;
+	ret = ipq5018_mdio_write(phy_id, QCA808X_AZ_CONFIG_UNDER_1G_SPEED,
+				 QCA808X_PHY_MMD3_AZ_TRAINING_VAL);
+	return ret;
 }
