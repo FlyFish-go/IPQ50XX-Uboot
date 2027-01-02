@@ -1954,6 +1954,15 @@ class FileUploadComponent {
                 : 'XL takes over pdt_data, pdt_data_1, exp and plugin. Restore those partitions from backups when returning to OEM firmware.';
             controls.appendChild(oem);
         }
+        const vsLayout = presets.some(p => p.id === 'dual' && Number(p.rootfs_bytes) === 322 * 131072) && presets.some(p => p.id === 'xl');
+        const warning = zh
+            ? '116 MiB 会占用原厂 plugins 分区。请先备份整片 NAND。切回双系统仅恢复分区表，不会恢复数据。'
+            : '116 MiB replaces the OEM plugins partition. Back up NAND first. Restoring the table does not restore data.';
+        if (vsLayout) {
+            const note = document.createElement('p');
+            note.textContent = warning;
+            controls.appendChild(note);
+        }
         for (const { id, rootfs_bytes } of presets) {
             if (!['dual', 'big', 'xl'].includes(id)) continue;
             const mib = Number(rootfs_bytes) / 1048576;
@@ -1966,6 +1975,7 @@ class FileUploadComponent {
             button.textContent = labels[id];
             button.addEventListener('click', async () => {
                 if (this.isUploading || this.commitAttempted) return;
+                if (vsLayout && id === 'xl' && !window.confirm(warning)) return;
                 this.isUploading = true;
                 this.commitToken = null;
                 this.selectedFile = null;

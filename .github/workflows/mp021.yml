@@ -1,0 +1,81 @@
+name: VS010 and CMLYQ706X experimental U-Boot
+on:
+  push:
+    branches: [main, sync-flyfish-041-mp021, cmlyq706x-mp021-identity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SDK: openwrt-sdk-21.02.7-ipq40xx-generic_gcc-8.4.0_musl_eabi.Linux-x86_64
+  SDK_SHA256: df6510f055ab90635aa0d80e6974df38f36c76a75dfa2aba027854a9a126002c
+  SDK_URL: https://downloads.openwrt.org/releases/21.02.7/targets/ipq40xx/generic
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [ipq5018_aifeixun_cmlyq706x]
+        kind: [defconfig]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test preset transitions and reproduce OEM partition table
+        working-directory: u-boot-2016
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -DRT3_MIBIB_HOST_TEST -DCONFIG_FAILSAFE_MIBIB_PROFILE=11             -idirafter include -o /tmp/check test/mp021_layout.c failsafe/modules/{mibib_presets_core,rt3000_mibib}.c
+          /tmp/check > /tmp/oem.bin
+          echo "5ba1ad71d06f0ce788902f5302d31f5e372276e0513f252d3897b53d27619e08  /tmp/oem.bin" | sha256sum -c -
+      - run: sudo apt-get update && sudo apt-get install -y bison flex bc libbsd-dev libssl-dev device-tree-compiler
+      - uses: actions/cache@v4
+        id: sdk
+        with:
+          path: ${{ env.SDK }}.tar.xz
+          key: ${{ env.SDK_SHA256 }}
+      - if: steps.sdk.outputs.cache-hit != 'true'
+        run: curl --retry 4 -fsSLO "$SDK_URL/$SDK.tar.xz"
+      - name: Unpack the toolchain
+        run: |
+          echo "$SDK_SHA256  $SDK.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sdk"
+          tar xf "$SDK.tar.xz" -C "$RUNNER_TEMP/sdk" --strip-components=1 "$SDK/staging_dir"
+          staging="$RUNNER_TEMP/sdk/staging_dir"
+          echo "STAGING_DIR=$staging" >> "$GITHUB_ENV"
+          echo "CROSS_COMPILE=$staging/toolchain-arm_cortex-a7+neon-vfpv4_gcc-8.4.0_musl_eabi/bin/arm-openwrt-linux-" >> "$GITHUB_ENV"
+      - run: release-tools/ci-build.sh "${{ matrix.kind }}" "${{ matrix.name }}" "$RUNNER_TEMP/out"
+      - name: Check both images
+        run: |
+          name=${{ matrix.name }}
+          cd "$RUNNER_TEMP/out"
+          for build in "$name" "$name-ram"; do
+            grep -Fx CONFIG_FAILSAFE_MIBIB_PROFILE=11 "$build/.config"
+            python3 - "$build/dtb_combined.bin" <<'PY'
+          import pathlib, sys
+          import os
+          sys.path.insert(0, os.path.join(os.environ["GITHUB_WORKSPACE"], "release-tools"))
+          import dtbfacts
+          boards = [dtbfacts.parse_fdt(b)["props"] for _, _, b in dtbfacts.find_blobs(pathlib.Path(sys.argv[1]).read_bytes())]
+          for board in boards:
+              print(board.get("model"), board.get("machid"))
+          target = [p for p in boards if int.from_bytes(p.get("machid", b""), "big") == 0x8040000]
+          assert target and all(p == target[0] for p in target)
+          props = target[0]
+          assert props["model"].rstrip(bytes(1)) == b"ipq5018-aifeixun_cmlyq706x"
+          assert props["host_name"].rstrip(bytes(1)) == b"Aifeixun CMLYQ706X"
+          assert int.from_bytes(props["machid"], "big") == 0x8040000
+          PY
+          done
+          cd dist
+          test -s "$name.mbn"
+          test -s "$name-ram.uimg"
+          sha256sum *.mbn *.uimg > SHA256SUMS
+          echo "Experimental MP02.1 only. RAM trial first. XL destroys plugins. Restore partitions and their data separately." > README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-experimental
+          path: ${{ runner.temp }}/out/dist/
+          retention-days: 14

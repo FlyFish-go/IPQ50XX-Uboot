@@ -24,6 +24,7 @@ enum mibib_preset {
 #define MIBIB_PROFILE_RAX3000Q 8
 #define MIBIB_PROFILE_LYW_30M 9
 #define MIBIB_PROFILE_TCL_T30_PRO 10
+#define MIBIB_PROFILE_VS010 11
 
 struct mibib_preset_part {
 	char name[16];
